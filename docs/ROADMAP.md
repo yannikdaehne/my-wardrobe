@@ -1,0 +1,138 @@
+# Roadmap & Entwicklungsstand
+
+Stand: 2026-11-28 · Aktuelle Phase: **3 umgesetzt** (KI-Aufrufe ohne API-Schlüssel ungetestet) · Phase 1+2 Ende-zu-Ende mit echtem Supabase getestet (ohne Claude-API-Schlüssel)
+
+## Phase 1 – Technische Grundlage ✅
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Projektstruktur (Next.js 16.4, TS, Tailwind 4) | ✅ | `npm run check` grün |
+| Datenbankschema (29 Tabellen inkl. aller geforderten Entitäten), RLS, Trigger, Storage-Bucket, Systemkategorien | ✅ | `npm run db:verify` (21 Prüfungen) in PGlite |
+| Supabase-Anbindung (Server/Browser/Admin), Proxy mit Session-Refresh | ✅ | Umleitung & 401 im Browser geprüft; Session gegen echtes Supabase **ausstehend** |
+| Registrierung, Anmeldung, Abmeldung, Passwort vergessen/neu, E-Mail-Bestätigung | ✅ | Validierung im Browser geprüft; Ende-zu-Ende **ausstehend** (benötigt Supabase-Projekt) |
+| Designsystem (Tokens, Light/Dark/System, Typografie, Basiskomponenten) | ✅ | Visuell geprüft (Auth-Seiten, Desktop + Mobil, Hell + Dunkel) |
+| Desktop-Navigation (12 Bereiche), mobile Tab-Leiste (5), „Mehr“-Menü, Safe Areas | ✅ | Build ok; Darstellung mit angemeldetem Nutzer **ausstehend** |
+| PWA: Manifest, Icons, Apple-Touch-Icon, Service Worker, Offline-Seite | ✅ | Auslieferung geprüft; Installation auf iPhone **ausstehend** (benötigt Deployment) |
+| Dashboard-Grundstruktur mit echten Abfragen und leeren Zuständen | ✅ | Typ-/Build-geprüft; mit Daten **ausstehend** |
+| Einstellungen: Profilname, Designmodus, KI-Kostenlimit, Datenexport, Account-Löschung | ✅ | **ausstehend** (benötigt Supabase) |
+| KI-Grundgerüst: Modellwahl je Aufgabe, Preistabelle, Kostenlimit-Prüfung | ✅ | Unit-Tests |
+| Platzhalter für spätere Bereiche – eindeutig als „noch nicht verfügbar“ markiert | ✅ | – |
+| Dokumentation | ✅ | – |
+
+## Ende-zu-Ende-Test Phase 1+2 (2026-11-28, echtes Supabase-Projekt, lokaler Dev-Server, separates Testkonto)
+**Geprüft und funktionsfähig:** Anmeldung (inkl. falsches Passwort, Weiterleitung `?next=`), Abmelden, Zugriffsschutz
+(Umleitung, Export ohne Sitzung → 401) · Dashboard mit Daten · Produktlink-Import (bergzeit.de: Name, Marke, Artikelnummer,
+Preis, Bilder → privater Storage) · Foto-Upload (Varianten + Metadaten) · manuelle Erfassung inkl. Pflichtfeldprüfung ·
+Duplikatwarnung (Link, Marke/Modell, Name, Bildähnlichkeit) · Verwerfen räumt Zwischenbilder auf · Suche (Wort, Teilwort,
+Farbe, Marke) · Filter (Farbe, Marke, Status, Favorit, Preis, Saison, Temperatur) · Detailansicht · Favorit · Statuswechsel
+mit Verlauf · Duplizieren inkl. Bilder · Bearbeiten · Archivieren · Löschen inkl. Storage-Bereinigung · Mehrfachauswahl und
+Stapelbearbeitung (Jahreszeiten, Tags) · Kategorien anlegen/löschen · Einstellungen (Name, Kostenlimit, Dunkelmodus) ·
+JSON-Export · Mobilansicht · RLS gegen die echte Datenbank (anon ohne Zugriff, fremde Daten/Storage unsichtbar,
+`ai_usage` nicht beschreibbar).
+**Gefundene und behobene Fehler:** siehe CHANGELOG 0.2.1 (u. a. fehlende Tabellenrechte – ohne den Fix war die App mit
+einem neuen Supabase-Projekt nicht nutzbar).
+**Nicht geprüft:** alle KI-Funktionen (kein `ANTHROPIC_API_KEY` gesetzt), Registrierung mit E-Mail-Versand und
+Passwort-Reset (würde echte E-Mails senden), Hintergrundentfernung (lädt ~40 MB Modell), Kamera, PWA-Installation auf dem
+iPhone (benötigt Deployment).
+
+## Nächste Schritte
+1. **Nutzer:** `ANTHROPIC_API_KEY` in `.env.local` eintragen (docs/DEPLOYMENT.md, Abschnitt 4), damit KI-Analyse,
+   KI-Suche und der Outfit-Generator getestet werden können.
+2. Optional: Vercel-Deployment und PWA-Installation auf dem iPhone testen (Kamera-Upload real prüfen).
+
+## Phase 2 – Digitaler Kleiderschrank ✅ (umgesetzt, E2E ausstehend)
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Kleiderschrank-Übersicht: Produktkarten, 2–5 Spalten, Nachladen (48 je Seite), Favorit und Statusmenü je Karte | ✅ | Typ/Build; mit Daten **ausstehend** |
+| Suche (Volltext deutsch + Teilwort), 18 kombinierbare Filter, 9 Sortierungen, Zustand in der URL | ✅ | Unit-Tests (Filter → Abfrage) |
+| KI-Suche in natürlicher Sprache → validierte Filter (nur vorhandene Werte) | ✅ | **ausstehend** (benötigt API-Schlüssel) |
+| Detailansicht inkl. Outfits mit diesem Teil, Cost per Wear, Statusverlauf, KI-Vermutungen | ✅ | **ausstehend** |
+| Bearbeiten, Duplizieren (inkl. Bilder/Tags), Archivieren, Löschen, Stapelbearbeitung | ✅ | **ausstehend** |
+| Kategorienverwaltung (eigene Haupt-/Unterkategorien) | ✅ | **ausstehend** |
+| Bild-Upload (mehrere), Kamera, Drag & Drop, Komprimierung im Browser | ✅ | Darstellung geprüft; Upload **ausstehend** |
+| Serverseitige Bildverarbeitung (Typprüfung, EXIF/GPS entfernen, 3 Varianten, dHash) | ✅ | Unit-Tests mit sharp |
+| Produktlink-Import: SSRF-Schutz, JSON-LD/Open Graph/Microdata, Bilddownload | ✅ | Unit-Tests + Live-Test mit echter Shopseite (bergzeit.de) |
+| Lesezeichen „In My Wardrobe übernehmen“ für blockierende Shops | ✅ | Unit-Tests; Auslesen auf h&m.com + Import in der App geprüft; Öffnen des Tabs per echtem Klick **vom Nutzer zu prüfen** |
+| KI-Analyse (Bild/Produktdaten) mit Konfidenz je Feld, Cache, Kostenlimit, Ratenlimit, Protokoll | ✅ | Umwandlung unit-getestet; API-Aufruf **ausstehend** |
+| Duplikaterkennung (Link, Marke/Modell, Name-Trigramm, Farbe, Bildähnlichkeit) | ✅ | SQL in PGlite + Unit-Tests |
+| Hintergrundentfernung im Browser (Original bleibt) | ✅ | Build ok; Ausführung **ausstehend** |
+| Mehrfachimport mit Fortschritt, „Alle speichern“ | ✅ | **ausstehend** |
+
+## Phase 3 – KI & Outfits ✅ (umgesetzt, KI-Aufrufe ungetestet)
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Meine Outfits: Liste, Sammlungen (anlegen/umbenennen/löschen), Favoriten, Bewertung, Duplizieren, Löschen | ✅ | Browser, echtes Supabase |
+| Manueller Editor: Antippen oder Drag & Drop, Live-Collage, Slot je Teil, Vollständigkeitsprüfung | ✅ | Browser (Desktop) |
+| Detailansicht mit Collage, „Getragen“ inkl. Wäsche (Trigger), Feedback | ✅ | Browser, echtes Supabase |
+| Outfit-Generator: Kriterien, Vorfilter, Kurz-ID-Katalog, Validierung, Teile fixieren/tauschen, Speichern, Feedback | ✅ | Unit-Tests; KI-Aufruf **ausstehend** (kein API-Schlüssel) |
+| KI-Stylist: Streaming, Verlauf, Bilder, Produktlinks, Tools, Outfit-Karten mit Speichern | ✅ | Unit-Tests (Tools, Validierung); Oberfläche geprüft; KI-Aufruf **ausstehend** |
+| Stilprofil inkl. Maße/Größen, gelernte Präferenzen (korrigieren, pausieren, löschen), Lernen aus Feedback | ✅ | Speichern im Browser geprüft; Lernen **ausstehend** (API-Schlüssel) |
+| Zentraler Claude-Client: `beginAiCall`, Protokoll, Prompts versioniert | ✅ | Typ-/Build-geprüft |
+| Outfit am KI-Model (Google Gemini, ca. 0,034 USD/Bild) | ✅ | Unit-Tests; live im Browser geprüft (Bild 896×1200, Kosten protokolliert) |
+
+**Nächster Test (sobald `ANTHROPIC_API_KEY` gesetzt ist):** Generator mit 3 Vorschlägen, „Teil tauschen“, Stylist-Gespräch
+mit Outfit-Vorschlag, Foto und Produktlink, „Aus Feedback lernen“; Kosten im Einstellungsbereich prüfen.
+
+## Phase 4 – Shopping ✅
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Kompatibilitätsbewertung 0–100, rein rechnerisch (`src/lib/shopping/compatibility.ts`): passende Teile, gezählte Outfits, Dopplungen | ✅ | Unit-Tests |
+| Kaufberatung per Link (Shopping-Assistent): Import ohne Produktfoto-Kosten, Angaben korrigierbar, Bewertung live | ✅ | live (bergzeit.de, Testkonto) |
+| Wunschliste: Priorität, Zielpreis, Preis mit Stand, Status-Tabs, Sortierung, Bewertung aktualisieren, Löschen | ✅ | live (Testkonto) |
+| Gekauft → in den Kleiderschrank (Bild, Angaben, Kaufdatum heute; Eintrag wird verknüpft) | ✅ | live (Testkonto) |
+| Monatsbudget mit Ausgaben laut Kaufdatum/-preis und Summe der Wunschliste | ✅ | live (Testkonto) |
+| Kleiderschrank-Analyse: Outfits gesamt/je Jahreszeit, Bereiche mit Richtwerten, Farb- und Formalitätsverteilung, Lücken, Überschneidungen (`src/lib/shopping/analysis.ts`) | ✅ | Unit-Tests; live (Testkonto) |
+| Kaufempfehlungen: gedachte Teile (Bereich × Farbe × Formalität), gezählte neue Outfits, Dopplungen abgewertet, je Bereich erst ein Vorschlag; Wunschliste/Ausblenden | ✅ | Unit-Tests; live (Testkonto) |
+| Produktsuche per Claude-Websuche (Haiku 5.5, bis 4 Suchen, strikt gemeldete Treffer, nur belegte Links) bei Empfehlungen und allgemeinen Wünschen; „Prüfen“ → Kaufberatung | ✅ | Unit-Tests; live (2 Suchen: 0,023 / 0,037 USD; Dr.-Martens-Treffer geprüft) |
+| Kaufberatung über das Lesezeichen (blockierende Shops) | ⏳ | bisher nur Import in den Kleiderschrank |
+
+## Phase 5 – Erweiterte Funktionen ✅ (ohne optionale Preisbeobachtung)
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Wetter (Open-Meteo, kostenlos): Heimatort per Ortssuche oder Gerätestandort (gerundet), Wetter an/aus; Migration 0006 | ✅ | Unit-Tests; live (Hamburg, Testkonto) |
+| Outfit des Tages auf der Übersicht: Vorschläge aus gespeicherten Outfits (Verfügbarkeit, Temperatur, Jahreszeit, Tragehistorie), „Heute getragen“, Wetterkarte mit Vorschau | ✅ | Unit-Tests; live |
+| Kalender: Monat/Woche, Tag planen/ändern/löschen, „Getragen“ (nur ab heute rückwärts, legt Trage-Verlauf an), „Ausgelassen“, Wetter je Tag (16 Tage), „Nächste 7 Tage planen“ | ✅ | Unit-Tests; live (7 Tage geplant, Getragen bestätigt) |
+| Reisen & Packlisten: Reise anlegen (Ort mit Koordinaten), Wetter am Ziel (ab 16 Tage vorher), Packliste aus dem Schrank (Mengen nach Dauer/Wäsche/Handgepäck/Wetter/Anlässen, kombinationsstarke Auswahl, Fehlendes ehrlich), abhaken, ergänzen, Outfit-Zählung (`src/lib/planning/packing.ts`) | ✅ | Unit-Tests; live (Lissabon, Testkonto) |
+| Statistiken: Schrankwert, Ø Kosten pro Tragen, Nutzung 90 Tage, Outfits/Ausgaben je Monat (Diagramme mit Tabellenansicht), Kosten pro Tragen (beste/teuerste), Kategorien, meistgetragen, Lieblings-Outfits, nie/lange nicht getragen (`src/lib/stats/stats.ts`) | ✅ | Unit-Tests; live (Testkonto) |
+| Wäsche-Übersicht `/laundry` (Wäsche/Reinigung, einzeln/ausgewählt/alle wieder verfügbar), Hinweis auf der Übersicht, Link im Kleiderschrank | ✅ | live (Testkonto) |
+| Preisbeobachtung (optional) | ⏳ | offen – bräuchte regelmäßige Abrufe (Cron) und ggf. Produktsuche-Kosten; Entscheidung des Nutzers |
+
+## Phase 6 – Optimierung & Veröffentlichung 🟡
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Content-Security-Policy mit Nonces | ✅ | Unit-Tests; Nonce auf allen Skripten, keine Verletzungen auf 15 Seiten (Entwicklung und Produktionsbuild) |
+| Aufräum-Job für Zwischenbilder (Vercel Cron, `CRON_SECRET`) | ✅ | Unit-Tests; lokal 401 ohne/mit falschem Schlüssel, Probelauf 21 Dateien |
+| iPhone-Ansicht der Seiten (375 px) | ✅ | 17 Seiten ohne seitlichen Überlauf |
+| Sicherheits-Durchsicht (Server-Aktionen, Admin-Client, Abhängigkeiten) | ✅ | siehe SECURITY.md |
+| E2E-Tests (Playwright) | ⏳ | braucht Installation von Playwright + Browser (~150 MB) |
+| Veröffentlichung auf Vercel | ⏳ | braucht deinen Vercel-/GitHub-Zugang |
+
+## Bekannte Einschränkungen / Fehler
+- Zwischengespeicherte Import-Bilder (`<user>/staging/…`) und vorläufige Model-Bilder (`<user>/generated/…`) werden beim
+  Verwerfen bzw. Verlassen der Seite gelöscht; stürzt der Browser ab, bleiben sie liegen (noch keine automatische Bereinigung).
+- Upload-Grenze auf Vercel: 4,5 MB pro Anfrage; Fotos werden vorher im Browser verkleinert.
+- HEIC (iPhone-Fotos) wird im Browser in JPEG umgewandelt. Das klappt in Safari (Mac/iPhone); Chrome/Firefox auf dem Mac
+  können HEIC nicht dekodieren – dort erscheint ein Hinweis, das Foto als JPEG zu exportieren.
+- Hintergrundentfernung: @imgly/background-removal (AGPL-3.0) lädt beim ersten Einsatz das Modell (~40 MB) vom IMG.LY-CDN;
+  das Bild selbst verlässt den Browser dabei nicht. Für private Nutzung unproblematisch; bei öffentlicher Bereitstellung
+  gelten die AGPL-Pflichten.
+- KI-Suche bildet „kombinierbar mit …“ nicht ab; dafür gibt es in der Detailansicht „Outfits generieren“ mit diesem Teil.
+- Freies Positionieren in der Collage (Layout-Editor) ist nicht umgesetzt; die Collage ordnet Teile automatisch nach Bereich.
+- Stylist-Bilder werden nicht gespeichert; im Verlauf erscheint nur der Hinweis „Bild angehängt“.
+- Viele große Shops blockieren automatische Abrufe (403/Bot-Schutz); die App umgeht das bewusst nicht und bietet das
+  Lesezeichen „In My Wardrobe übernehmen“ (Browser reicht die Seite weiter) sowie den Screenshot-Import an.
+- Lesezeichen: Shops mit `Cross-Origin-Opener-Policy: same-origin` könnten die Übergabe an den neuen Tab verhindern (dann
+  Hinweis auf Screenshot); auf dem iPhone ist die Einrichtung umständlich (Kurzbefehl fürs Teilen-Menü wäre eine Erweiterung).
+- Vitest läuft mit einem Worker (parallele Worker blieben unter Node 26 auf dem Entwicklungsrechner hängen).
+- Datenbanktypen sind vorläufig handgeschrieben (nur für Phase-1-Abfragen).
+- Keine lokale Supabase-Instanz (Docker fehlt); Datenbanktests laufen in PGlite mit nachgebildeten `auth`/`storage`-Schemas.
+- Synchronisierung erfolgt beim Seitenaufruf; Live-Aktualisierung offener Seiten (Realtime) ist noch nicht umgesetzt.
+- Service Worker ist nur im Produktionsbuild aktiv.
+
+## Offene Entscheidungen (Nutzer)
+- Optional Supabase Pro für automatische Backups.
