@@ -42,6 +42,8 @@ const RATE_LIMITS = {
 const FEATURE_LIMITS: Partial<Record<AiFeature, { perMinute: number; perDay: number }>> = {
   product_search: { perMinute: 4, perDay: 40 },
   capsule_wardrobe: { perMinute: 2, perDay: 10 },
+  // Bis zu 12 Bilder je Capsule auf einmal
+  capsule_image: { perMinute: 14, perDay: 60 },
   outfit_shopping: { perMinute: 3, perDay: 20 },
   outfit_shopping_search: { perMinute: 3, perDay: 20 },
   // Je Suche zwei parallele Teilsuchen

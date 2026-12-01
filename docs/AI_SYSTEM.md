@@ -184,6 +184,12 @@ Bei Fehlern ein zweiter Versuch mit Hinweis. **Outfit-Zahlen rechnet die App** (
 fehlendem Teil). Gespeichert in `analysis_cache` (feature `capsule_wardrobe`, Schlüssel `cold`/`warm`) mit Fingerabdruck von
 Profil und Schrank → Hinweis „neu erstellen“, wenn sich etwas geändert hat. Ratenlimit 2/min, 10/Tag; Kosten ca. 0,05–0,15 USD.
 „Finden“ belegt „Passendes Teil finden“ mit Art und Bezeichnung vor (nur Vorbelegung, die Suche startet der Nutzer).
+**Beispielbilder** (`capsule_image`, `src/lib/ai/capsule-images.ts`): direkt nach dem Erstellen erzeugt Google Gemini je
+fehlendem Teil ein freigestelltes Produktfoto nur aus Text (Bezeichnung, Art, Farbe, Abteilung; ohne Marken, Personen,
+Text – Prompt in `exampleImagePrompt`, unit-getestet), 6 parallel, ca. 0,034 USD je Bild. Gekennzeichnet als
+„Beispiel (KI)“. Ablage `<user>/capsule/<saison>-<uuid>.jpg` (Pfad im gespeicherten Ergebnis); wird die Capsule inzwischen
+neu erstellt, werden die Bilder verworfen; beim Neu-Erstellen werden die alten gelöscht. Fehlende Bilder per Knopf
+nachholbar. Ratenlimit 14/min, 60/Tag.
 
 ## Produktsuche (Phase 4)
 Vom Nutzer freigegeben (2026-11-28): **Claude-Websuche** (`web_search_20250305`, Server-Tool) mit Claude Haiku 5.5,

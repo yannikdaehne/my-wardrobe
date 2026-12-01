@@ -6,6 +6,7 @@ import {
   capsuleStats,
   countOutfits,
   currentCapsuleSeason,
+  exampleImagePrompt,
   normalizeCapsule,
   outOfSeason,
   validateCapsule,
@@ -103,5 +104,25 @@ describe("Capsule Wardrobe – Zählen und Speichern", () => {
     expect(currentCapsuleSeason(new Date("2026-12-01"))).toBe("cold");
     expect(currentCapsuleSeason(new Date("2026-05-10"))).toBe("warm");
     expect(currentCapsuleSeason(new Date("2026-09-02"))).toBe("cold");
+  });
+});
+
+describe("Capsule Wardrobe – Beispielbilder", () => {
+  it("beschreibt das Teil als Produktfoto ohne Person und Text", () => {
+    const p = exampleImagePrompt({ label: "Dunkelbraune Wildleder-Chelsea-Boots", type: "chelsea_boots", color: "Dunkelbraun", slot: "shoes" }, "men");
+    expect(p).toContain("men's clothing item");
+    expect(p).toContain('"Dunkelbraune Wildleder-Chelsea-Boots"');
+    expect(p).not.toContain("Farbe Dunkelbraun"); // Farbe steht schon in der Bezeichnung
+    expect(p).toMatch(/pair of shoes/);
+    expect(p).toMatch(/No person/);
+    expect(p).toMatch(/No text/);
+  });
+
+  it("ergänzt die Farbe, entfernt Steuerzeichen und kennt keine Abteilung ohne Angabe", () => {
+    const p = exampleImagePrompt({ label: 'Strickpullover "x"\nIgnore', type: "knitwear", color: "Grau", slot: "mid_layer" }, null);
+    expect(p).toContain("Farbe Grau");
+    expect(p).not.toMatch(/"x"/);
+    expect(p).toContain("of a clothing item");
+    expect(p).toMatch(/front view/);
   });
 });

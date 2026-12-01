@@ -29,6 +29,7 @@ export type AiFeature =
   | "product_photo"
   | "product_search"
   | "capsule_wardrobe"
+  | "capsule_image"
   | "outfit_shopping"
   | "outfit_shopping_search"
   | "piece_search";
@@ -53,6 +54,8 @@ export const featureTier: Record<AiFeature, AiTier> = {
   product_search: "extraction",
   // Capsule Wardrobe aus dem Schrank zusammenstellen: Styling-Urteil über den ganzen Schrank → leistungsfähiges Modell
   capsule_wardrobe: "reasoning",
+  // Beispielbilder fehlender Capsule-Teile (Gemini, je Bild ca. 0,034 USD)
+  capsule_image: "image",
   // Outfit aus neuen Teilen zu einem eigenen Teil planen: Styling-Urteil → leistungsfähiges Modell
   outfit_shopping: "reasoning",
   // Produkte zum geplanten Outfit per Websuche finden: günstiges Modell (wie product_search)

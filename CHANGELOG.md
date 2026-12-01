@@ -4,6 +4,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unveröffentlicht] – Capsule Wardrobe
 ### Hinzugefügt
+- **Beispielbilder in der Capsule:** Direkt nach dem Erstellen erzeugt Google Gemini für jedes fehlende Teil ein
+  freigestelltes Beispielbild (parallel, ca. 0,034 USD je Bild, ca. 0,30 USD bei 9 Teilen), gekennzeichnet als
+  „Beispiel (KI)“. Fehlgeschlagene Bilder lassen sich per Knopf nachholen. Ablage privat unter `<user>/capsule/`,
+  beim Neu-Erstellen der Capsule gelöscht.
 - **Capsule Wardrobe** statt „Was dir fehlt“: Je Saison (Herbst/Winter, Frühling/Sommer) und wählbarer Größe (ca. 20/30/40
   Teile) wählt die KI aus dem Schrank die passenden Teile, legt eine Farbpalette fest und nennt die wenigen fehlenden Teile mit
   Grund und Priorität. Anzeige: Konzept, Palette, Zahlen (vorhanden, fehlen, Outfits heute und komplett), „Was noch fehlt“ mit

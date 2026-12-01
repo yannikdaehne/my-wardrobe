@@ -1,7 +1,8 @@
 import "server-only";
-import { isAiConfigured } from "@/lib/ai/client";
+import { isAiConfigured, isImageAiConfigured } from "@/lib/ai/client";
 import { profileHashOf, readCapsules, wardrobeHashOf } from "@/lib/ai/capsule-wardrobe";
 import { getCategoryTree } from "@/lib/db/categories";
+import { signImagePaths } from "@/lib/db/images";
 import { getPickerItems } from "@/lib/db/outfits";
 import { getBudgetSummary } from "@/lib/db/shopping";
 import { CAPSULE_SEASONS, CAPSULE_SIZES, type CapsuleGap, type CapsuleSeason, type CapsuleSize, capsuleStats, currentCapsuleSeason } from "@/lib/shopping/capsule-wardrobe";
@@ -23,7 +24,7 @@ export type ShoppingPiece = {
 };
 
 export type CapsulePieceView = ShoppingPiece & { role: string };
-export type CapsuleGapView = CapsuleGap & { outfits: number; categoryId: string | null; subcategoryId: string | null };
+export type CapsuleGapView = CapsuleGap & { outfits: number; categoryId: string | null; subcategoryId: string | null; imageUrl: string | null };
 export type CapsuleView = {
   season: CapsuleSeason;
   seasonLabel: string;
@@ -50,6 +51,8 @@ export type ShoppingView = {
     /** Saison, die gerade gilt */
     current: CapsuleSeason;
     bySeason: Partial<Record<CapsuleSeason, CapsuleView>>;
+    /** Beispielbilder (Gemini) möglich */
+    imagesAvailable: boolean;
   };
   aiAvailable: boolean;
   budgetLeft: number | null;
@@ -85,6 +88,7 @@ export async function getShoppingView(): Promise<ShoppingView> {
   const profileHash = profileHashOf(capsuleProfileLines(row));
   const swatch = (name: string) => ({ name, hex: COLORS[name] ?? null });
 
+  const gapImages = await signImagePaths(supabase, (["cold", "warm"] as const).flatMap((k) => (stored[k]?.missing ?? []).map((g) => g.image ?? "")));
   const bySeason: ShoppingView["capsule"]["bySeason"] = {};
   for (const season of ["cold", "warm"] as const) {
     const c = stored[season];
@@ -104,7 +108,7 @@ export async function getShoppingView(): Promise<ShoppingView> {
       pieces: kept,
       gaps: c.missing.map((g) => {
         const ids = typeIds[g.type] ?? typeIds[g.category] ?? null;
-        return { ...g, outfits: stats.perGap[g.key] ?? 0, categoryId: ids?.categoryId ?? null, subcategoryId: ids?.subcategoryId ?? null };
+        return { ...g, outfits: stats.perGap[g.key] ?? 0, categoryId: ids?.categoryId ?? null, subcategoryId: ids?.subcategoryId ?? null, imageUrl: g.image ? (gapImages.get(g.image) ?? null) : null };
       }),
       removed: c.keep.length - kept.length,
       outfitsNow: stats.outfitsNow,
@@ -120,7 +124,7 @@ export async function getShoppingView(): Promise<ShoppingView> {
     pieces,
     prefs: { dislikedColors, preferredColors },
     typeIds,
-    capsule: { current: currentCapsuleSeason(), bySeason },
+    capsule: { current: currentCapsuleSeason(), bySeason, imagesAvailable: isImageAiConfigured() },
     aiAvailable: isAiConfigured(),
     budgetLeft: budget.amount != null ? budget.amount - budget.spent : null,
     wishlisted: (recs ?? []).map((r) => r.title as string),

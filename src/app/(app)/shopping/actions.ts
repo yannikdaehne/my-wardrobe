@@ -467,18 +467,21 @@ export async function createCapsuleAction(input: z.input<typeof capsuleSchema>):
   const p = capsuleSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Ungültige Angaben." };
   const supabase = await createClient();
-  const [{ data: style }, { getPickerItems }, { capsuleProfileLines }, { createCapsule }, { AiError }] = await Promise.all([
+  const [{ data: style }, { getPickerItems }, { capsuleProfileLines }, { createCapsule, readCapsules }, { removeCapsuleImages }, { AiError }] = await Promise.all([
     supabase.from("style_preferences").select("*").maybeSingle(),
     import("@/lib/db/outfits"),
     import("@/lib/db/shopping-view"),
     import("@/lib/ai/capsule-wardrobe"),
+    import("@/lib/ai/capsule-images"),
     import("@/lib/ai/errors"),
   ]);
   const row = (style ?? {}) as Record<string, unknown>;
   const disliked = Array.isArray(row.disliked_colors) ? (row.disliked_colors as string[]) : [];
   try {
-    const items = await getPickerItems();
+    const [items, old] = await Promise.all([getPickerItems(), readCapsules()]);
     await createCapsule({ userId: user.id, season: p.data.season, size: p.data.size, items, profileLines: capsuleProfileLines(row), dislikedColors: disliked });
+    // Beispielbilder der vorigen Capsule gehören nicht mehr dazu
+    await removeCapsuleImages(user.id, old[p.data.season]?.missing).catch(() => undefined);
     revalidatePath("/shopping");
     return { ok: true };
   } catch (err) {
@@ -501,6 +504,34 @@ const outfitShopSchema = z.object({
   fresh: z.boolean().default(false),
 });
 export type OutfitShopActionInput = z.input<typeof outfitShopSchema>;
+/**
+ * Beispielbilder (KI) für die fehlenden Teile einer Capsule erzeugen – läuft automatisch nach dem Erstellen,
+ * bei Fehlschlägen erneut aufrufbar (nur Bilder, die noch fehlen; je Bild ca. 0,034 USD).
+ */
+export async function capsuleImagesAction(input: { season: "cold" | "warm" }): Promise<Result<{ done: number; failed: number }>> {
+  const user = await requireUser();
+  const season = z.enum(["cold", "warm"]).safeParse(input?.season);
+  if (!season.success) return { ok: false, error: "Ungültige Angaben." };
+  const supabase = await createClient();
+  const [{ data: style }, { generateCapsuleImages }, { isImageAiConfigured }, { AiError }] = await Promise.all([
+    supabase.from("style_preferences").select("department").maybeSingle(),
+    import("@/lib/ai/capsule-images"),
+    import("@/lib/ai/client"),
+    import("@/lib/ai/errors"),
+  ]);
+  if (!isImageAiConfigured()) return { ok: false, error: "Die Bilderzeugung ist nicht eingerichtet." };
+  const dep = style?.department === "men" || style?.department === "women" ? style.department : null;
+  try {
+    const r = await generateCapsuleImages(user.id, season.data, dep);
+    revalidatePath("/shopping");
+    return { ok: true, data: r };
+  } catch (err) {
+    if (err instanceof AiError) return { ok: false, error: err.message };
+    console.error("[capsule-images]", err);
+    return { ok: false, error: "Die Beispielbilder konnten nicht erzeugt werden." };
+  }
+}
+
 export type StoredOutfitShop = import("@/lib/shopping/outfit-shop").StoredOutfitShopRow & { cachedAt: string | null; cacheKey: string; imageUrl: string | null };
 
 async function withImageUrl(supabase: SupabaseClient, row: import("@/lib/shopping/outfit-shop").StoredOutfitShopRow, cacheKey: string, cachedAt: string | null): Promise<StoredOutfitShop> {

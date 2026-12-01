@@ -116,6 +116,8 @@ export type CapsuleGap = {
   formality: number;
   why: string;
   priority: number;
+  /** Beispielbild (KI, eigener Speicher) – nur zur Veranschaulichung */
+  image?: string | null;
 };
 
 const short = (s: string, max: number) => s.replace(/[\r\n<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -168,4 +170,24 @@ export function capsuleStats(have: WardrobePiece[], gaps: CapsuleGap[], season: 
     outfitsComplete: countOutfits(all),
     perGap: Object.fromEntries(gaps.map((g, i) => [g.key, countCombinations(virtual[i], all.filter((p) => p.id !== virtual[i].id)).count])) as Record<string, number>,
   };
+}
+
+const cleanPrompt = (s: string, max: number) => s.replace(/[\r\n"`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** Prompt für ein Beispielbild (reine Funktion, unit-getestet). */
+export function exampleImagePrompt(g: Pick<CapsuleGap, "label" | "type" | "color" | "slot">, department: "men" | "women" | null): string {
+  const who = department === "women" ? "women's" : department === "men" ? "men's" : "";
+  const kind = TYPE_INFO[g.type]?.label ?? "";
+  const what = cleanPrompt([g.label, g.color && !g.label.toLowerCase().includes(g.color.toLowerCase()) ? `Farbe ${g.color}` : null].filter(Boolean).join(", "), 140);
+  const view = g.slot === "shoes"
+    ? "Show one pair of shoes alone, side/three-quarter view, both shoes fully visible."
+    : "Show the item alone, front view, neatly laid flat or in invisible ghost-mannequin style, fully visible with even margins.";
+  return [
+    `Create a realistic, high-quality e-commerce product photo (packshot) of a ${who ? `${who} ` : ""}clothing item described in German as: "${what}"${kind ? ` (type: ${cleanPrompt(kind, 40)})` : ""}.`,
+    "Classic, timeless, well-made design without visible brand names or logos.",
+    view,
+    "No person, no body parts, no mannequin, no hanger, no props.",
+    "Pure white (#FFFFFF) background, evenly lit, only a very soft natural shadow, item centered.",
+    "No text, captions or watermarks.",
+  ].join("\n");
 }
