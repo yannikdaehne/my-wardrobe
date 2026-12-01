@@ -2,6 +2,12 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.1] – 2026-12-01 – Auswahl per Kacheln
+### Geändert
+- **Passendes Teil finden:** Statt Dropdown sieben Kacheln mit Symbol (Oberteil, Pullover, Hose, Schuhe, Jacke & Mantel,
+  Anzug, Accessoire); darunter optional Chips für die genaue Art (z. B. Loafer, Chelsea Boots). Auf dem iPhone zwei
+  Reihen, am Desktop eine.
+
 ## [0.16.0] – 2026-12-01 – Schnellere KI-Suchen
 ### Geändert
 - **Outfit zusammenstellen in drei Schritten:** Der Plan erscheint nach ca. 20 s und ist lesbar, während Produkte

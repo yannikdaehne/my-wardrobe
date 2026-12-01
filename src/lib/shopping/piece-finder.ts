@@ -21,19 +21,6 @@ export const GENERAL_TYPES: { key: string; slot: Slot; label: string; category: 
   { key: "slot:accessory", slot: "accessory", label: "Accessoire", category: "accessories" },
 ];
 
-/** Gruppen für die Auswahl: genaue Arten je Bereich. */
-export const TYPE_GROUPS: { slot: Slot; label: string }[] = [
-  { slot: "top", label: "Oberteile" },
-  { slot: "mid_layer", label: "Pullover & Strick" },
-  { slot: "bottom", label: "Hosen" },
-  { slot: "outerwear", label: "Jacken & Mäntel" },
-  { slot: "shoes", label: "Schuhe" },
-  { slot: "one_piece", label: "Anzüge" },
-  { slot: "belt", label: "Gürtel" },
-  { slot: "accessory", label: "Accessoires" },
-  { slot: "bag", label: "Taschen" },
-];
-
 export type PieceType = {
   key: string;
   label: string;
