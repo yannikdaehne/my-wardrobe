@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Heart } from "lucide-react";
-import { CapsuleSection } from "@/components/shopping/capsule-section";
+import { CapsuleWardrobe } from "@/components/shopping/capsule-wardrobe";
 import { OutfitShop } from "@/components/shopping/outfit-shop";
 import { PieceFinder } from "@/components/shopping/piece-finder";
 import { PurchaseAdvisor } from "@/components/shopping/purchase-advisor";
@@ -39,7 +39,10 @@ export default async function ShoppingPage({ searchParams }: PageProps<"/shoppin
   const sp = await searchParams;
   const [categories, view, analysis, defaultModel] = await Promise.all([getCategoryTree(), getShoppingView(), getWardrobeAnalysis(), getDefaultModelType()]);
   const anchor = typeof sp.anchor === "string" ? sp.anchor : null;
-  const c = view.capsule;
+  const cap = view.capsule.bySeason[view.capsule.current];
+  const capsuleSummary = cap
+    ? `${cap.seasonLabel}: ${cap.pieces.length} Teile vorhanden · ${cap.gaps.length} fehlen`
+    : "Aus deinem Schrank und Stilprofil – mit den Teilen, die noch fehlen";
 
   return (
     <>
@@ -59,8 +62,8 @@ export default async function ShoppingPage({ searchParams }: PageProps<"/shoppin
         <OutfitShop view={view} initialAnchor={anchor} defaultModel={defaultModel} />
         <PieceFinder view={view} />
 
-        <Fold title="Was dir fehlt" summary={`${c.haveUnits} von ${c.totalUnits} Grundteilen · ${c.now.length} fehlen für ${c.seasonText}`}>
-          <CapsuleSection view={view} embedded />
+        <Fold title="Capsule Wardrobe" summary={capsuleSummary}>
+          <CapsuleWardrobe view={view} />
         </Fold>
         <Fold title="Lohnt sich dieser Kauf?" summary="Produktlink prüfen: Kaufen, Überlegen oder Eher nicht" open={typeof sp.check === "string"}>
           <PurchaseAdvisor categories={categories} aiAvailable={view.aiAvailable} budgetLeft={view.budgetLeft} embedded />

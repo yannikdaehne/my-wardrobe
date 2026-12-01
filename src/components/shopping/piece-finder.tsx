@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ComponentType, type SVGProps, useRef, useState } from "react";
+import { type ComponentType, type SVGProps, useEffect, useRef, useState } from "react";
 import { BriefcaseBusiness, ExternalLink, Footprints, Handbag, Heart, Jacket, Layers, Search, Shirt } from "lucide-react";
 import { addToWishlistAction, searchPieceAction, type StoredPieceSearch } from "@/app/(app)/shopping/actions";
 import type { ShoppingView } from "@/lib/db/shopping-view";
@@ -49,6 +49,12 @@ const AREAS: Area[] = [
   area("accessory", "Accessoire", Handbag, "slot:accessory", "Alle Accessoires", ["accessory", "belt", "bag"]),
 ];
 
+/** Andere Bereiche (z. B. die Capsule) können die Suche vorbelegen: Art und Beschreibung, danach Sprung zur Suche. */
+export const PIECE_FINDER_PREFILL = "piece-finder:prefill";
+export function prefillPieceFinder(detail: { typeKey: string; wish: string }) {
+  window.dispatchEvent(new CustomEvent(PIECE_FINDER_PREFILL, { detail }));
+}
+
 /** „Passendes Teil finden“: Art wählen, optional Beschreibung und Budget → geprüfte Produkte nach Stilprofil. */
 export function PieceFinder({ view }: { view: ShoppingView }) {
   const [typeKey, setTypeKey] = useState("");
@@ -60,6 +66,7 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
   const [checking, setChecking] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const lookupId = useRef(0);
+  const sectionRef = useRef<HTMLElement>(null);
   const budget = parseBudget(budgetText);
   const budgetInvalid = budgetText.trim() !== "" && budget == null;
 
@@ -93,6 +100,25 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
     if (r.data) setResultsOpen(true);
   }
 
+  // Vorbelegung aus anderen Bereichen (Capsule → „Finden“)
+  const lookupRef = useRef(lookup);
+  useEffect(() => {
+    lookupRef.current = lookup;
+  });
+  useEffect(() => {
+    const onPrefill = (e: Event) => {
+      const d = (e as CustomEvent<{ typeKey: string; wish: string }>).detail;
+      if (!d?.typeKey || !resolvePieceType(d.typeKey)) return;
+      const w = d.wish.slice(0, WISH_MAX);
+      setTypeKey(d.typeKey);
+      setWish(w);
+      lookupRef.current({ typeKey: d.typeKey, wish: w });
+      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    window.addEventListener(PIECE_FINDER_PREFILL, onPrefill);
+    return () => window.removeEventListener(PIECE_FINDER_PREFILL, onPrefill);
+  }, []);
+
   const busy = loading;
   const type = typeKey ? resolvePieceType(typeKey) : null;
   const area = type ? (AREAS.find((a) => a.slots.includes(type.slot)) ?? null) : null;
@@ -103,7 +129,7 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
   }
 
   return (
-    <section aria-labelledby="piece-finder-title" className="rounded-(--radius-card) border border-line bg-surface p-5 md:p-6">
+    <section ref={sectionRef} aria-labelledby="piece-finder-title" className="scroll-mt-24 rounded-(--radius-card) border border-line bg-surface p-5 md:scroll-mt-6 md:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="piece-finder-title" className="font-display text-xl text-ink">Passendes Teil finden</h2>
         <p className="text-xs text-muted">Ein bestimmtes Teil gesucht? Vorschläge nach Stilprofil, Anlass und Budget – lieferbar in deiner Größe</p>
@@ -313,6 +339,8 @@ function ProductCard({
       candidate: { category_id: ids?.categoryId ?? null, subcategory_id: ids?.subcategoryId ?? null, primary_color: null, formality: null, seasons: [] },
       draft: { name: p.name, brand: p.brand, category_id: ids?.categoryId ?? null, subcategory_id: ids?.subcategoryId ?? null },
       stagingId: null,
+      thumbPath: p.thumbPath ?? null,
+      imageUrl: p.image ?? null,
     }).then((r) => setState(r.ok ? "saved" : r.error));
   }
 

@@ -1,17 +1,14 @@
 import "server-only";
 import { isAiConfigured } from "@/lib/ai/client";
-import { readTuning, tuningHash } from "@/lib/ai/capsule";
+import { profileHashOf, readCapsules, wardrobeHashOf } from "@/lib/ai/capsule-wardrobe";
 import { getCategoryTree } from "@/lib/db/categories";
 import { getPickerItems } from "@/lib/db/outfits";
 import { getBudgetSummary } from "@/lib/db/shopping";
-import { applyTuning, buildCapsule, type CapsuleEntry, type CapsuleItem, matchCapsule, validateTuning } from "@/lib/shopping/capsule";
-import { seasonFocus, type SeasonKey } from "@/lib/shopping/season";
-import { DRESS_CODES, DEPARTMENTS, personalProfileLines, toPersonalProfile } from "@/lib/style/personal";
+import { CAPSULE_SEASONS, CAPSULE_SIZES, type CapsuleGap, type CapsuleSeason, type CapsuleSize, capsuleStats, currentCapsuleSeason } from "@/lib/shopping/capsule-wardrobe";
+import { personalProfileLines, toPersonalProfile } from "@/lib/style/personal";
 import { createClient } from "@/lib/supabase/server";
 import type { Slot } from "@/lib/outfits/slots";
-import { STYLES } from "@/lib/wardrobe/vocabulary";
-
-const SEASON_WORD: Record<SeasonKey, string> = { spring: "Frühling", summer: "Sommer", autumn: "Herbst", winter: "Winter" };
+import { COLORS, STYLES } from "@/lib/wardrobe/vocabulary";
 
 export type ShoppingPiece = {
   id: string;
@@ -25,20 +22,23 @@ export type ShoppingPiece = {
   seasons: string[];
 };
 
-export type CapsuleEntryView = {
-  key: string;
-  label: string;
-  because: string;
-  reason: CapsuleItem["reason"];
-  quantity: number;
-  haveIds: string[];
-  missing: number;
-  outfits: number;
-  color: string | null;
-  formality: number;
-  seasonsText: string;
-  categoryId: string | null;
-  subcategoryId: string | null;
+export type CapsulePieceView = ShoppingPiece & { role: string };
+export type CapsuleGapView = CapsuleGap & { outfits: number; categoryId: string | null; subcategoryId: string | null };
+export type CapsuleView = {
+  season: CapsuleSeason;
+  seasonLabel: string;
+  size: CapsuleSize;
+  sizeLabel: string;
+  concept: string;
+  palette: { base: { name: string; hex: string | null }[]; accents: { name: string; hex: string | null }[] };
+  pieces: CapsulePieceView[];
+  gaps: CapsuleGapView[];
+  /** Teile der Capsule, die nicht mehr im Schrank sind (gelöscht oder archiviert) */
+  removed: number;
+  outfitsNow: number;
+  outfitsComplete: number;
+  createdAt: string;
+  stale: { profile: boolean; wardrobe: boolean };
 };
 
 export type ShoppingView = {
@@ -47,15 +47,9 @@ export type ShoppingView = {
   /** Slug → IDs der Kategorien (für Produktsuche und Wunschliste) */
   typeIds: Record<string, { categoryId: string; subcategoryId: string | null }>;
   capsule: {
-    now: CapsuleEntryView[];
-    later: CapsuleEntryView[];
-    present: CapsuleEntryView[];
-    totalUnits: number;
-    haveUnits: number;
-    /** Wofür die Liste gilt, z. B. „Herrenmode · Business Casual · Old Money · Wandern“ */
-    basis: string;
-    seasonText: string;
-    tuning: { state: "none" | "applied" | "stale"; note: string | null; createdAt: string | null; changes: number };
+    /** Saison, die gerade gilt */
+    current: CapsuleSeason;
+    bySeason: Partial<Record<CapsuleSeason, CapsuleView>>;
   };
   aiAvailable: boolean;
   budgetLeft: number | null;
@@ -70,49 +64,14 @@ export async function getShoppingView(): Promise<ShoppingView> {
     getPickerItems(),
     getCategoryTree(),
     supabase.from("style_preferences").select("*").maybeSingle(),
-    readTuning(),
+    readCapsules(),
     supabase.from("shopping_recommendations").select("title").eq("status", "wishlisted"),
     supabase.from("wishlist_items").select("id", { count: "exact", head: true }).eq("status", "open"),
   ]);
   const row = (style ?? {}) as Record<string, unknown>;
-  const personal = toPersonalProfile(row);
   const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
-  const weights = (row.style_weights ?? {}) as Record<string, number>;
-  const styles = Object.entries(weights).filter(([, w]) => w >= 0.5).map(([k]) => k);
   const dislikedColors = strs("disliked_colors");
   const preferredColors = strs("preferred_colors");
-
-  const base = buildCapsule({
-    department: personal.department,
-    dressCode: personal.dress_code,
-    dressCodeLabel: personal.dress_code ? DRESS_CODES[personal.dress_code].label : null,
-    styles,
-    hobbies: personal.hobbies,
-    dislikedColors,
-    preferredColors,
-  });
-
-  // KI-Anpassung nur anwenden, wenn sie zur aktuellen Liste passt; veraltet, wenn sich das Profil geändert hat
-  const lines = capsuleProfileLines(row);
-  let capsuleItems = base;
-  let tuningState: ShoppingView["capsule"]["tuning"] = { state: "none", note: null, createdAt: null, changes: 0 };
-  if (stored && !validateTuning(stored.tuning, base, dislikedColors)) {
-    capsuleItems = applyTuning(base, stored.tuning);
-    const t = stored.tuning;
-    tuningState = {
-      state: stored.profileHash === tuningHash(lines, base) ? "applied" : "stale",
-      note: t.note,
-      createdAt: stored.createdAt,
-      changes: t.add.length + t.remove.length + t.quantity.length,
-    };
-  } else if (stored) tuningState = { state: "stale", note: null, createdAt: stored.createdAt, changes: 0 };
-
-  const focus = seasonFocus();
-  const status = matchCapsule(
-    capsuleItems,
-    items.map((i) => ({ id: i.id, name: i.name, typeSlug: i.typeSlug, slot: i.slot, categoryLabel: i.categoryLabel, primary_color: i.primary_color, formality: i.formality, seasons: i.seasons })),
-    focus,
-  );
 
   const typeIds: ShoppingView["typeIds"] = {};
   for (const p of tree) {
@@ -120,49 +79,48 @@ export async function getShoppingView(): Promise<ShoppingView> {
     for (const c of p.children) if (c.user_id === null) typeIds[c.slug] = { categoryId: p.id, subcategoryId: c.id };
   }
 
-  const view = (e: CapsuleEntry): CapsuleEntryView => {
-    const ids = typeIds[e.item.idea.subcategory ?? ""] ?? typeIds[e.item.idea.category] ?? null;
-    return {
-      key: e.item.key,
-      label: e.item.label,
-      because: e.item.because,
-      reason: e.item.reason,
-      quantity: e.item.quantity,
-      haveIds: e.have,
-      missing: e.missing,
-      outfits: e.outfits,
-      color: e.item.idea.color,
-      formality: Math.round((e.item.formality[0] + e.item.formality[1]) / 2),
-      seasonsText: e.item.seasons.length ? e.item.seasons.map((s) => SEASON_WORD[s]).join(", ") : "ganzjährig",
-      categoryId: ids?.categoryId ?? null,
-      subcategoryId: ids?.subcategoryId ?? null,
+  const active = items.filter((i) => i.status !== "archived");
+  const pieces: ShoppingPiece[] = active.map((i) => ({ id: i.id, name: i.name, brand: i.brand, imageUrl: i.imageUrl, slot: i.slot, categoryLabel: i.categoryLabel, primary_color: i.primary_color, formality: i.formality, seasons: i.seasons }));
+  const byId = new Map(pieces.map((p) => [p.id, p]));
+  const profileHash = profileHashOf(capsuleProfileLines(row));
+  const swatch = (name: string) => ({ name, hex: COLORS[name] ?? null });
+
+  const bySeason: ShoppingView["capsule"]["bySeason"] = {};
+  for (const season of ["cold", "warm"] as const) {
+    const c = stored[season];
+    if (!c) continue;
+    const kept = c.keep.flatMap((k) => {
+      const p = byId.get(k.id);
+      return p ? [{ ...p, role: k.role }] : [];
+    });
+    const stats = capsuleStats(kept, c.missing, season);
+    bySeason[season] = {
+      season,
+      seasonLabel: CAPSULE_SEASONS[season].label,
+      size: c.size,
+      sizeLabel: CAPSULE_SIZES[c.size]?.label ?? c.size,
+      concept: c.concept,
+      palette: { base: c.palette.base.map(swatch), accents: c.palette.accents.map(swatch) },
+      pieces: kept,
+      gaps: c.missing.map((g) => {
+        const ids = typeIds[g.type] ?? typeIds[g.category] ?? null;
+        return { ...g, outfits: stats.perGap[g.key] ?? 0, categoryId: ids?.categoryId ?? null, subcategoryId: ids?.subcategoryId ?? null };
+      }),
+      removed: c.keep.length - kept.length,
+      outfitsNow: stats.outfitsNow,
+      outfitsComplete: stats.outfitsComplete,
+      createdAt: c.createdAt,
+      stale: { profile: c.profileHash !== profileHash, wardrobe: c.wardrobeHash !== wardrobeHashOf(active, season) },
     };
-  };
+  }
 
   const budget = await getBudgetSummary();
-  const basis = [
-    personal.department ? DEPARTMENTS[personal.department] : "Herrenmode",
-    personal.dress_code && personal.dress_code !== "none" ? DRESS_CODES[personal.dress_code].label : null,
-    ...styles.slice(0, 2).map((s) => STYLES[s as keyof typeof STYLES] ?? s),
-    ...personal.hobbies.slice(0, 3),
-  ].filter(Boolean);
 
   return {
-    pieces: items
-      .filter((i) => i.status !== "archived")
-      .map((i) => ({ id: i.id, name: i.name, brand: i.brand, imageUrl: i.imageUrl, slot: i.slot, categoryLabel: i.categoryLabel, primary_color: i.primary_color, formality: i.formality, seasons: i.seasons })),
+    pieces,
     prefs: { dislikedColors, preferredColors },
     typeIds,
-    capsule: {
-      now: status.missingNow.map(view),
-      later: status.missingLater.map(view),
-      present: status.present.map(view),
-      totalUnits: status.totalUnits,
-      haveUnits: status.haveUnits,
-      basis: basis.join(" · "),
-      seasonText: focus.upcoming ? `${SEASON_WORD[focus.current]} und ${SEASON_WORD[focus.upcoming.season]}` : SEASON_WORD[focus.current],
-      tuning: tuningState,
-    },
+    capsule: { current: currentCapsuleSeason(), bySeason },
     aiAvailable: isAiConfigured(),
     budgetLeft: budget.amount != null ? budget.amount - budget.spent : null,
     wishlisted: (recs ?? []).map((r) => r.title as string),
@@ -170,7 +128,7 @@ export async function getShoppingView(): Promise<ShoppingView> {
   };
 }
 
-/** Profilzeilen für die KI-Anpassung (auch für den Fingerabdruck „Profil geändert?“). */
+/** Profilzeilen für die Capsule (auch für den Fingerabdruck „Profil geändert?“). */
 export function capsuleProfileLines(row: Record<string, unknown>): string[] {
   const personal = toPersonalProfile(row);
   const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);

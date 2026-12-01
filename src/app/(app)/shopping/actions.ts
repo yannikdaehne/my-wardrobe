@@ -15,7 +15,7 @@ import {
 } from "@/lib/shopping/schema";
 import { createClient } from "@/lib/supabase/server";
 import { emptyDraft, type ImportResult, previewFor } from "@/lib/wardrobe/import-service";
-import { isStagingId, listStaged } from "@/lib/wardrobe/staging";
+import { isStagingId, listStaged, stageImage } from "@/lib/wardrobe/staging";
 
 type Result<T = undefined> = ({ ok: true } & (T extends undefined ? object : { data: T })) | { ok: false; error: string };
 
@@ -61,6 +61,30 @@ async function moveStagedToWishlist(supabase: SupabaseClient, userId: string, wi
   return { imagePath: `${userId}/wishlist/${wishlistId}/${display.name}`, files: files.map((f) => f.name), hash: stagingId.slice(-16) };
 }
 
+/**
+ * Vorschaubild eines Suchtreffers als Bild für die Wunschliste übernehmen: nur aus dem eigenen shopping-Ordner,
+ * aufbereitet wie ein importiertes Bild (Original, Anzeige, Vorschau). Fehlt es (z. B. aufgeräumt), bleibt der Eintrag ohne Bild.
+ */
+async function stageProductImage(supabase: SupabaseClient, userId: string, src: { thumbPath?: string | null; imageUrl?: string | null }): Promise<string | null> {
+  try {
+    let raw: Buffer | null = null;
+    const ownThumb = src.thumbPath && /^[0-9a-f-]{36}\/shopping\/thumb-[0-9a-f-]{36}\.jpg$/.test(src.thumbPath) && src.thumbPath.startsWith(`${userId}/`);
+    if (ownThumb) {
+      const { data } = await supabase.storage.from(WARDROBE_BUCKET).download(src.thumbPath!);
+      if (data) raw = Buffer.from(await data.arrayBuffer());
+    }
+    if (!raw && src.imageUrl) {
+      const { fetchImage } = await import("@/lib/shopping/product-image");
+      raw = await fetchImage(src.imageUrl);
+    }
+    if (!raw) return null;
+    return (await stageImage(supabase, userId, raw)).stagingId;
+  } catch (err) {
+    console.error("[wishlist] Vorschaubild", (err as Error).message);
+    return null;
+  }
+}
+
 export async function addToWishlistAction(input: AddToWishlistInput): Promise<Result<{ id: string }>> {
   const user = await requireUser();
   const p = addToWishlistSchema.safeParse(input);
@@ -98,9 +122,10 @@ export async function addToWishlistAction(input: AddToWishlistInput): Promise<Re
     return { ok: false, error: "Der Eintrag konnte nicht gespeichert werden." };
   }
 
-  if (v.stagingId) {
+  const stagingId = v.stagingId ?? (v.thumbPath || v.imageUrl ? await stageProductImage(supabase, user.id, v) : null);
+  if (stagingId) {
     try {
-      const img = await moveStagedToWishlist(supabase, user.id, id, v.stagingId);
+      const img = await moveStagedToWishlist(supabase, user.id, id, stagingId);
       if (img) await supabase.from("wishlist_items").update({ image_path: img.imagePath, product_data: { draft: v.draft, candidate: v.candidate, image: img } }).eq("id", id);
     } catch (err) {
       console.error("[wishlist] Bild", (err as Error).message);
@@ -434,50 +459,33 @@ function anchorText(
   return parts.join(", ");
 }
 
-/** Grundgarderobe einmalig per KI an das Profil anpassen (ca. 0,01 USD). */
-export async function tuneCapsuleAction(): Promise<Result<{ changes: number }>> {
+const capsuleSchema = z.object({ season: z.enum(["cold", "warm"]), size: z.enum(["compact", "standard", "large"]) });
+
+/** Capsule Wardrobe für eine Saison erstellen bzw. neu erstellen (Claude Opus, ca. 0,05–0,15 USD). */
+export async function createCapsuleAction(input: z.input<typeof capsuleSchema>): Promise<Result> {
   const user = await requireUser();
+  const p = capsuleSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Ungültige Angaben." };
   const supabase = await createClient();
-  const [{ data: style }, { buildCapsule }, personal, { capsuleProfileLines }, { tuneCapsule }, { AiError }] = await Promise.all([
+  const [{ data: style }, { getPickerItems }, { capsuleProfileLines }, { createCapsule }, { AiError }] = await Promise.all([
     supabase.from("style_preferences").select("*").maybeSingle(),
-    import("@/lib/shopping/capsule"),
-    import("@/lib/style/personal"),
+    import("@/lib/db/outfits"),
     import("@/lib/db/shopping-view"),
-    import("@/lib/ai/capsule"),
+    import("@/lib/ai/capsule-wardrobe"),
     import("@/lib/ai/errors"),
   ]);
   const row = (style ?? {}) as Record<string, unknown>;
-  const p = personal.toPersonalProfile(row);
-  const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
-  const weights = (row.style_weights ?? {}) as Record<string, number>;
-  const base = buildCapsule({
-    department: p.department,
-    dressCode: p.dress_code,
-    dressCodeLabel: p.dress_code ? personal.DRESS_CODES[p.dress_code].label : null,
-    styles: Object.entries(weights).filter(([, w]) => w >= 0.5).map(([k]) => k),
-    hobbies: p.hobbies,
-    dislikedColors: strs("disliked_colors"),
-    preferredColors: strs("preferred_colors"),
-  });
+  const disliked = Array.isArray(row.disliked_colors) ? (row.disliked_colors as string[]) : [];
   try {
-    const stored = await tuneCapsule(user.id, base, capsuleProfileLines(row), strs("disliked_colors"));
+    const items = await getPickerItems();
+    await createCapsule({ userId: user.id, season: p.data.season, size: p.data.size, items, profileLines: capsuleProfileLines(row), dislikedColors: disliked });
     revalidatePath("/shopping");
-    const t = stored.tuning;
-    return { ok: true, data: { changes: t.add.length + t.remove.length + t.quantity.length } };
+    return { ok: true };
   } catch (err) {
     if (err instanceof AiError) return { ok: false, error: err.message };
-    console.error("[capsule-tuning]", err);
-    return { ok: false, error: "Die Anpassung ist fehlgeschlagen." };
+    console.error("[capsule]", err);
+    return { ok: false, error: "Die Capsule konnte nicht erstellt werden. Bitte versuche es erneut." };
   }
-}
-
-/** KI-Anpassung verwerfen – es gilt wieder die Liste aus festen Regeln. */
-export async function resetCapsuleTuningAction(): Promise<Result> {
-  await requireUser();
-  const { deleteTuning } = await import("@/lib/ai/capsule");
-  await deleteTuning();
-  revalidatePath("/shopping");
-  return { ok: true };
 }
 
 const outfitShopSchema = z.object({
@@ -789,6 +797,8 @@ export async function wishlistShopOutfitAction(input: z.input<typeof wishlistOut
       candidate: { category_id: ids?.categoryId ?? null, subcategory_id: ids?.subcategoryId ?? null, primary_color: piece.color, formality: null, seasons: [] },
       draft: { name: product.name, brand: product.brand, category_id: ids?.categoryId ?? null, subcategory_id: ids?.subcategoryId ?? null, primary_color: piece.color },
       stagingId: null,
+      thumbPath: product.thumbPath ?? null,
+      imageUrl: product.image ?? null,
     });
     if (!r.ok) return { ok: false, error: added.length ? `${added.length} Teile gemerkt, dann Fehler: ${r.error}` : r.error };
     added.push(product.url);

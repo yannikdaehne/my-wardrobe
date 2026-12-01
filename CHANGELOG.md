@@ -2,6 +2,20 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [Unveröffentlicht] – Capsule Wardrobe
+### Hinzugefügt
+- **Capsule Wardrobe** statt „Was dir fehlt“: Je Saison (Herbst/Winter, Frühling/Sommer) und wählbarer Größe (ca. 20/30/40
+  Teile) wählt die KI aus dem Schrank die passenden Teile, legt eine Farbpalette fest und nennt die wenigen fehlenden Teile mit
+  Grund und Priorität. Anzeige: Konzept, Palette, Zahlen (vorhanden, fehlen, Outfits heute und komplett), „Was noch fehlt“ mit
+  Merken und „Finden“ (belegt „Passendes Teil finden“ vor) sowie die Capsule als Raster mit Fotos, fehlende Teile gestrichelt.
+  Hinweis zum Neu-Erstellen, wenn sich Schrank oder Profil geändert haben. Prüfung der KI-Antwort und Zählung unit-getestet.
+### Entfernt
+- Regel-Liste der Grundgarderobe und ihre KI-Anpassung (`capsule_tuning`); gespeicherte Anpassungen werden nicht mehr gelesen.
+### Behoben
+- **Wunschliste ohne Bilder:** „Merken“ aus „Passendes Teil finden“ und aus dem Outfit-Assistenten übernimmt jetzt das
+  Produktbild (gespeichertes Vorschaubild bzw. Bild der geprüften Produktseite, SSRF-geschützt), aufbereitet wie beim
+  Link-Import. Bei Shops, die keine Prüfung zulassen, gibt es weiterhin kein Bild. Bestehende Einträge bleiben ohne Bild.
+
 ## [0.16.1] – 2026-12-01 – Auswahl per Kacheln
 ### Geändert
 - **Passendes Teil finden:** Statt Dropdown sieben Kacheln mit Symbol (Oberteil, Pullover, Hose, Schuhe, Jacke & Mantel,

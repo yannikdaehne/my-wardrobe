@@ -482,6 +482,8 @@ function ProductRow({
         primary_color: piece.color,
       },
       stagingId: null,
+      thumbPath: p.thumbPath ?? null,
+      imageUrl: p.image ?? null,
     }).then((r) => {
       setState(r.ok ? "saved" : r.error);
       if (r.ok) onSaved(p.url);

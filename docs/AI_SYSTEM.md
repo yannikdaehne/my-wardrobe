@@ -170,12 +170,20 @@ Größe aus dem Stilprofil nicht lieferbar. Nicht prüfbar (Bot-Schutz): angezei
 Kosten ca. 0,15 USD gesamt; Ratenlimit je 3/Minute, 20/Tag. Ergebnis 7 Tage in `analysis_cache` (`outfit_shopping`), Schlüssel
 aus Teil, Anlass, Jahreszeit und Profil.
 
-## Grundgarderobe anpassen (`capsule_tuning`)
-Optional: Claude Haiku passt die Regel-Liste (`src/lib/shopping/capsule.ts`) an das Profil an – streichen, Mengen
-ändern, bis zu 8 Arten ergänzen, jeweils mit kurzem Grund (`src/lib/ai/capsule.ts`, Prompt `capsule@1`). Geprüft:
-nur bekannte Schlüssel und System-Arten, keine unbeliebten Farben. Gespeichert in `analysis_cache` (feature
-`capsule_tuning`) mit Fingerabdruck der Eingaben; ändert sich das Profil, gilt sie als veraltet. Ob etwas im Schrank
-vorhanden ist, rechnet immer die App. Ratenlimit 3/min, 10/Tag.
+## Capsule Wardrobe (`capsule_wardrobe`)
+Ersetzt die frühere Grundgarderobe („Was dir fehlt“, Regel-Liste mit `capsule_tuning`). Je Saison (Herbst/Winter,
+Frühling/Sommer) und wählbarer Größe (Kompakt ca. 20, Standard ca. 30, Groß ca. 40 Teile; Accessoires extra, höchstens 5)
+stellt **Claude Opus** (`effort: medium`) aus dem Schrank eine stimmige Capsule zusammen (`src/lib/ai/capsule-wardrobe.ts`,
+Prompt `capsule-wardrobe@1`): Farbpalette (2–4 Grundfarben, bis 3 Akzente), Auswahl vorhandener Teile mit Rolle, wenige
+fehlende Teile (Art aus `TYPE_INFO`, Farbe aus der Farbliste, Grund, Priorität 1–3) und ein kurzes Konzept.
+Eingabe: Stilprofil-Zeilen und Katalog mit Kurz-IDs (nur Teile der Saison bzw. ohne Saisonangabe, je Bereich höchstens
+45 – Favoriten und oft getragene zuerst). Geprüft (`src/lib/shopping/capsule-wardrobe.ts`, unit-getestet): nur IDs aus dem
+Katalog, keine Dopplungen, keine Teile einer anderen Saison, Farben aus der Liste und nicht unbeliebt, Höchstzahl fehlender
+Teile, Größe in der Toleranz (bei kleinem Schrank darf sie kleiner bleiben), mindestens 3 Oberteile, 2 Hosen, 2 Paar Schuhe.
+Bei Fehlern ein zweiter Versuch mit Hinweis. **Outfit-Zahlen rechnet die App** (heute, mit allen fehlenden Teilen, je
+fehlendem Teil). Gespeichert in `analysis_cache` (feature `capsule_wardrobe`, Schlüssel `cold`/`warm`) mit Fingerabdruck von
+Profil und Schrank → Hinweis „neu erstellen“, wenn sich etwas geändert hat. Ratenlimit 2/min, 10/Tag; Kosten ca. 0,05–0,15 USD.
+„Finden“ belegt „Passendes Teil finden“ mit Art und Bezeichnung vor (nur Vorbelegung, die Suche startet der Nutzer).
 
 ## Produktsuche (Phase 4)
 Vom Nutzer freigegeben (2026-11-28): **Claude-Websuche** (`web_search_20250305`, Server-Tool) mit Claude Haiku 5.5,

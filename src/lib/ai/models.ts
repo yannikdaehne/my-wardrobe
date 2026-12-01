@@ -28,7 +28,7 @@ export type AiFeature =
   | "photo_classification"
   | "product_photo"
   | "product_search"
-  | "capsule_tuning"
+  | "capsule_wardrobe"
   | "outfit_shopping"
   | "outfit_shopping_search"
   | "piece_search";
@@ -51,8 +51,8 @@ export const featureTier: Record<AiFeature, AiTier> = {
   product_photo: "image",
   // Websuche nach Produkten: günstiges Modell, die Ergebnisse werden ohnehin per Import geprüft
   product_search: "extraction",
-  // Grundgarderobe an das Profil anpassen: kurze Liste, günstiges Modell (ca. 0,01 USD)
-  capsule_tuning: "extraction",
+  // Capsule Wardrobe aus dem Schrank zusammenstellen: Styling-Urteil über den ganzen Schrank → leistungsfähiges Modell
+  capsule_wardrobe: "reasoning",
   // Outfit aus neuen Teilen zu einem eigenen Teil planen: Styling-Urteil → leistungsfähiges Modell
   outfit_shopping: "reasoning",
   // Produkte zum geplanten Outfit per Websuche finden: günstiges Modell (wie product_search)

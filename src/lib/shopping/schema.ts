@@ -31,6 +31,10 @@ export const addToWishlistSchema = z.object({
   draft: draftSchema,
   /** Bild aus der Zwischenablage, das als Wunschlisten-Bild übernommen wird */
   stagingId: z.string().max(80).nullable(),
+  /** Vorschaubild eines Suchtreffers (eigener Speicher, <user>/shopping/thumb-….jpg) – wird als Bild übernommen */
+  thumbPath: z.string().max(300).nullable().optional(),
+  /** Produktbild laut geprüfter Produktseite – Ersatz, wenn kein Vorschaubild gespeichert ist (Abruf SSRF-geschützt) */
+  imageUrl: z.url({ protocol: /^https?$/ }).max(2048).nullable().optional(),
 });
 export type AddToWishlistInput = z.input<typeof addToWishlistSchema>;
 

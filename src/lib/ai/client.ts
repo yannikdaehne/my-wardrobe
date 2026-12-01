@@ -41,7 +41,7 @@ const RATE_LIMITS = {
 /** Strengere Grenzen für einzelne, teurere Funktionen */
 const FEATURE_LIMITS: Partial<Record<AiFeature, { perMinute: number; perDay: number }>> = {
   product_search: { perMinute: 4, perDay: 40 },
-  capsule_tuning: { perMinute: 3, perDay: 10 },
+  capsule_wardrobe: { perMinute: 2, perDay: 10 },
   outfit_shopping: { perMinute: 3, perDay: 20 },
   outfit_shopping_search: { perMinute: 3, perDay: 20 },
   // Je Suche zwei parallele Teilsuchen
