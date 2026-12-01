@@ -9,6 +9,7 @@ import { TYPE_INFO } from "@/lib/shopping/capsule";
 import type { ShopProduct } from "@/lib/shopping/outfit-shop";
 import { WISH_MAX } from "@/lib/shopping/outfit-shop";
 import { resolvePieceType } from "@/lib/shopping/piece-finder";
+import { rejectedReasons } from "@/lib/shopping/product-page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -49,16 +50,11 @@ const AREAS: Area[] = [
   area("accessory", "Accessoire", Handbag, "slot:accessory", "Alle Accessoires", ["accessory", "belt", "bag"]),
 ];
 
-/** Andere Bereiche (z. B. die Capsule) können die Suche vorbelegen: Art und Beschreibung, danach Sprung zur Suche. */
-export const PIECE_FINDER_PREFILL = "piece-finder:prefill";
-export function prefillPieceFinder(detail: { typeKey: string; wish: string }) {
-  window.dispatchEvent(new CustomEvent(PIECE_FINDER_PREFILL, { detail }));
-}
-
 /** „Passendes Teil finden“: Art wählen, optional Beschreibung und Budget → geprüfte Produkte nach Stilprofil. */
-export function PieceFinder({ view }: { view: ShoppingView }) {
-  const [typeKey, setTypeKey] = useState("");
-  const [wish, setWish] = useState("");
+export function PieceFinder({ view, initialType = null, initialWish = null }: { view: ShoppingView; /** Vorbelegung über die Adresse (z. B. aus der Capsule) */ initialType?: string | null; initialWish?: string | null }) {
+  const preset = initialType && resolvePieceType(initialType) ? initialType : "";
+  const [typeKey, setTypeKey] = useState(preset);
+  const [wish, setWish] = useState(preset ? (initialWish ?? "").slice(0, WISH_MAX) : "");
   const [budgetText, setBudgetText] = useState("");
   const [result, setResult] = useState<StoredPieceSearch | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +62,6 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
   const [checking, setChecking] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const lookupId = useRef(0);
-  const sectionRef = useRef<HTMLElement>(null);
   const budget = parseBudget(budgetText);
   const budgetInvalid = budgetText.trim() !== "" && budget == null;
 
@@ -100,23 +95,11 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
     if (r.data) setResultsOpen(true);
   }
 
-  // Vorbelegung aus anderen Bereichen (Capsule → „Finden“)
-  const lookupRef = useRef(lookup);
+  // Vorbelegt geöffnet: gespeichertes Ergebnis nachsehen (kostenlos)
+  const presetLookup = useRef(lookup);
   useEffect(() => {
-    lookupRef.current = lookup;
-  });
-  useEffect(() => {
-    const onPrefill = (e: Event) => {
-      const d = (e as CustomEvent<{ typeKey: string; wish: string }>).detail;
-      if (!d?.typeKey || !resolvePieceType(d.typeKey)) return;
-      const w = d.wish.slice(0, WISH_MAX);
-      setTypeKey(d.typeKey);
-      setWish(w);
-      lookupRef.current({ typeKey: d.typeKey, wish: w });
-      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-    window.addEventListener(PIECE_FINDER_PREFILL, onPrefill);
-    return () => window.removeEventListener(PIECE_FINDER_PREFILL, onPrefill);
+    if (preset) presetLookup.current({ typeKey: preset, wish });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim ersten Anzeigen
   }, []);
 
   const busy = loading;
@@ -129,13 +112,9 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
   }
 
   return (
-    <section ref={sectionRef} aria-labelledby="piece-finder-title" className="scroll-mt-24 rounded-(--radius-card) border border-line bg-surface p-5 md:scroll-mt-6 md:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="piece-finder-title" className="font-display text-xl text-ink">Passendes Teil finden</h2>
-        <p className="text-xs text-muted">Ein bestimmtes Teil gesucht? Vorschläge nach Stilprofil, Anlass und Budget – lieferbar in deiner Größe</p>
-      </div>
-
-      <div className="mt-4 space-y-3">
+    <section aria-labelledby="piece-finder-title" className="rounded-(--radius-card) border border-line bg-surface p-5 md:p-6">
+      <h2 id="piece-finder-title" className="sr-only">Passendes Teil finden</h2>
+      <div className="space-y-3">
         {/* Bereich als Kachel wählen, optional genauer über Chips */}
         <div>
           <p className="mb-2 text-xs text-muted">Was suchst du?</p>
@@ -275,8 +254,8 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
           footer={
             <p className="w-full text-left text-[11px] leading-relaxed text-muted">
               {result.cachedAt ? `Gespeichert vom ${new Date(result.cachedAt).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} – ohne neue Kosten. ` : ""}
-              {result.searches} Suchen; Preise laut Websuche, ungeprüft.
-              {result.rejected > 0 && ` ${result.rejected} Treffer aussortiert (über Budget, ausverkauft, Seite weg oder nicht in deiner Größe).`}
+              {result.searches} Suchen; nur geprüfte Produktseiten, Preise laut Shop.
+              {result.rejected > 0 && ` ${result.rejected} Treffer aussortiert – ${rejectedReasons(result)}.`}
               {result.discarded > 0 && ` ${result.discarded} ohne belegten Link verworfen.`}
               {!result.wantedSize && type.slot !== "accessory" && type.slot !== "belt" && type.slot !== "bag" && (
                 <>
@@ -380,7 +359,7 @@ function ProductCard({
             <Heart aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} /> Merken
           </Button>
         )}
-        <Link href={`/shopping?check=${encodeURIComponent(p.url)}`} onClick={onLeave} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
+        <Link href={`/shopping/check?check=${encodeURIComponent(p.url)}`} onClick={onLeave} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
           Prüfen
         </Link>
         <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className={cn(buttonClasses("secondary", "sm"), "ml-auto h-8 px-2.5 text-xs")}>

@@ -29,7 +29,7 @@ export default async function WishlistPage({ searchParams }: PageProps<"/wishlis
         title="Wunschliste"
         description="Mögliche Anschaffungen mit Priorität, Zielpreis und nachgerechneter Kompatibilität. Nach dem Kauf übernimmst du sie mit einem Klick in den Kleiderschrank."
         actions={
-          <ButtonLink href="/shopping" size="md">
+          <ButtonLink href="/shopping/check" size="md">
             <Link2 aria-hidden className="h-4 w-4" strokeWidth={1.5} /> Teil per Link prüfen
           </ButtonLink>
         }
@@ -51,7 +51,7 @@ export default async function WishlistPage({ searchParams }: PageProps<"/wishlis
                 ? "Prüfe ein Teil per Link im Shopping-Assistenten und lege es auf die Wunschliste – mit Bewertung, wie gut es zu deinem Schrank passt."
                 : "Hier erscheinen Einträge, sobald du sie entsprechend markierst."
             }
-            action={status === "open" && <ButtonLink href="/shopping">Teil prüfen</ButtonLink>}
+            action={status === "open" && <ButtonLink href="/shopping/check">Teil prüfen</ButtonLink>}
           />
         }
       />

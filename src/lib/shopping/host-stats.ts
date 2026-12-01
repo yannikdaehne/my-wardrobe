@@ -13,8 +13,8 @@ export type HostStats = Record<string, { ok: number; blocked: number; at: string
  * Startwerte aus eigenen Live-Tests (Stand 2026-12): auswertbar bzw. blockiert/ohne Daten.
  * Werden durch echte Prüfungen des Nutzers überstimmt.
  */
-const SEED_OK = ["lyst.com", "tweedshop.de", "frankonia.de", "shoepassion.de", "dunhill.com", "bergzeit.de", "walbusch.de"];
-const SEED_BLOCKED = ["asos.com", "daniels-shop.de", "hockerty.de", "clarks.com"];
+const SEED_OK = ["lyst.com", "tweedshop.de", "frankonia.de", "shoepassion.de", "dunhill.com", "bergzeit.de", "zalando.de", "breuninger.com", "tom-tailor.de", "gant.com"];
+const SEED_BLOCKED = ["asos.com", "daniels-shop.de", "hockerty.de", "clarks.com", "otto.de", "aboutyou.de", "walbusch.de"];
 
 /**
  * Trend-Schlagwörter, nach denen sich Shops und Angebote gern benennen („Old Money Loafer“) – meist kleine,

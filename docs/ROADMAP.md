@@ -130,6 +130,7 @@ mit Outfit-Vorschlag, Foto und Produktlink, „Aus Feedback lernen“; Kosten im
 | Outfit zusammenstellen: 0–4 eigene Teile, freie Beschreibung, Budget → KI-Outfit aus neuen Teilen am Model, darunter Produktlinks; kompakte Seite | ✅ | Unit-Tests; live: „Weihnachtsfeier mit Kollegen …“ ohne eigene Teile → 5 Teile (Tweed-Sakko, Rollkragen, Flanellhose, Chelsea Boots, Einstecktuch), 5 Suchen, 9 belegte Links, Bild passend; ca. 0,19 USD. Erster Lauf scheiterte an zu strenger Prüfung der Meldung (behoben) |
 | Capsule Wardrobe je Saison (KI-Auswahl aus dem Schrank, Palette, fehlende Teile; ersetzt die Grundgarderobe) | ✅ | Unit-Tests für Prüfung und Zählung; live 2026-12-01 (Testkonto, 5 Teile: 24 s, 0,06 USD, gültig im ersten Versuch) |
 | Beispielbilder der fehlenden Capsule-Teile (Gemini, automatisch nach dem Erstellen) | ✅ | Unit-Tests für den Prompt; live 2026-12-01 (9 Bilder in 33 s, 0,30 USD, alle erfolgreich) |
+| Strenge Produktprüfung: nur Produktseiten, keine nicht prüfbaren Shops, Herren/Damen-Abgleich, Dubletten | ✅ | Unit-Tests; gegen echte Shopseiten; live 2026-12-01 (Chinos bis 80 €: 5 geprüfte Herren-Chinos, Zalando mit bestätigter Größe) |
 | Kauf-Urteil, Schrank-Check | ✅ | Unit-Tests; Schrank-Check live; Urteil im Browser **ausstehend** (braucht Produktlink) |
 | Produktsuche „passend zu“ + gespeicherte Treffer | ✅ | Zwischenspeicher-Abfrage live (keine Kosten); Suche mit Teil **ausstehend** (ca. 0,03 USD) |
 

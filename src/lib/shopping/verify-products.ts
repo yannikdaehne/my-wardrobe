@@ -1,5 +1,6 @@
 import "server-only";
 import { SafeFetchError, safeFetch } from "@/lib/security/safe-fetch";
+import { looksLikeListingUrl } from "./product-page";
 import { checkStock, pathChanged, shopifyJsonUrl, shopifyStock, type StockCheck } from "./stock";
 
 const CONCURRENCY = 6;
@@ -11,6 +12,8 @@ const CONCURRENCY = 6;
  */
 export async function verifyProduct(url: string, wantedSize: string | null): Promise<StockCheck> {
   const none = (status: StockCheck["status"]): StockCheck => ({ status, sizesInStock: [], wantedSize, image: null });
+  // Such- und Kategorieseiten gar nicht erst abrufen
+  if (looksLikeListingUrl(url)) return none("not_product");
   try {
     const page = await safeFetch(url, {
       accept: "text/html,application/xhtml+xml",
@@ -19,7 +22,8 @@ export async function verifyProduct(url: string, wantedSize: string | null): Pro
       timeoutMs: 9_000,
     });
     const html = page.body.toString("utf8");
-    const result = checkStock(html, { wantedSize, pathChanged: pathChanged(url, page.url) });
+    if (page.url !== url && looksLikeListingUrl(page.url)) return none("not_product");
+    const result = checkStock(html, { wantedSize, pathChanged: pathChanged(url, page.url), url: page.url });
     // Shopify-Shops: Lieferbarkeit je Größe aus dem öffentlichen Produkt-JSON
     const jsonUrl = shopifyJsonUrl(page.url);
     if (jsonUrl && (result.status === "available" || result.status === "unknown") && /shopify/i.test(html.slice(0, 400_000))) {

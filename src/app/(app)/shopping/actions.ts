@@ -608,9 +608,9 @@ export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Re
   });
   const wish = cleanWish(v.wish);
 
-  // Gleiches Teil + Anlass + Profil + Jahreszeit → gespeichertes Ergebnis, keine erneuten Kosten
-  const { createHash } = await import("node:crypto");
-  const cacheKey = createHash("sha256").update(JSON.stringify([ids, anchorTexts, v.budget, wish, seasonWords, profileLines, searchContext])).digest("hex").slice(0, 40);
+  // Gleiches Teil + Anlass + Profil + Jahreszeit (+ Prompt-Version) → gespeichertes Ergebnis, keine erneuten Kosten
+  const [{ createHash }, { OUTFIT_SHOP_PROMPT_VERSION: version }] = await Promise.all([import("node:crypto"), import("@/lib/ai/prompts/outfit-shop")]);
+  const cacheKey = createHash("sha256").update(JSON.stringify([version, ids, anchorTexts, v.budget, wish, seasonWords, profileLines, searchContext])).digest("hex").slice(0, 40);
   if (!v.fresh) {
     const { data: cached } = await supabase.from("analysis_cache").select("result, created_at, expires_at").eq("feature", "outfit_shopping").eq("cache_key", cacheKey).maybeSingle();
     const done = cached && (cached.result as { stage?: string } | null)?.stage !== "planned";
@@ -896,8 +896,9 @@ export async function searchPieceAction(input: PieceSearchActionInput): Promise<
   const wish = cleanWish(v.wish);
 
   // Gleiche Art + Beschreibung + Budget + Profil + Jahreszeit → gespeichertes Ergebnis, keine Kosten
-  const { createHash } = await import("node:crypto");
-  const cacheKey = createHash("sha256").update(JSON.stringify([type.key, wish, v.budget, wantedSize, season, profileLines, searchContext])).digest("hex").slice(0, 40);
+  const [{ createHash }, { PIECE_SEARCH_PROMPT_VERSION }] = await Promise.all([import("node:crypto"), import("@/lib/ai/prompts/piece-search")]);
+  // Mit Prompt-Version: Nach Änderungen an Suche oder Prüfung gelten alte Ergebnisse nicht mehr
+  const cacheKey = createHash("sha256").update(JSON.stringify([PIECE_SEARCH_PROMPT_VERSION, type.key, wish, v.budget, wantedSize, season, profileLines, searchContext])).digest("hex").slice(0, 40);
   if (!v.fresh) {
     const { data: cached } = await supabase.from("analysis_cache").select("result, created_at, expires_at").eq("feature", "piece_search").eq("cache_key", cacheKey).maybeSingle();
     if (cached && (!cached.expires_at || new Date(cached.expires_at) > new Date())) {

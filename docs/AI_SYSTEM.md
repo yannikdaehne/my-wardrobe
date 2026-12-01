@@ -166,7 +166,14 @@ Wunschliste übernommene Empfehlungen werden in `shopping_recommendations` gespe
 **Prüfung der Treffer** (ohne KI, `src/lib/shopping/stock.ts`, `verify-products.ts`): jede Produktseite wird abgerufen
 (SSRF-geschützt, 6 parallel); JSON-LD (Product/ProductGroup/Offer, auch AggregateOffer, @graph, hasVariant) bzw. das
 Shopify-Produkt-JSON liefern Lieferbarkeit je Größe. Verworfen: ausverkauft, 404/410, Weiterleitung auf Nicht-Produktseite,
-Größe aus dem Stilprofil nicht lieferbar. Nicht prüfbar (Bot-Schutz): angezeigt, aber gekennzeichnet und hinten.
+Größe aus dem Stilprofil nicht lieferbar. **Seit 2026-12-01 streng** (`src/lib/shopping/product-page.ts`, unit-getestet und
+gegen echte Seiten geprüft): Such-, Kategorie-, Marken- und Listenadressen werden ohne Abruf verworfen (`?q=`, `/suche`,
+`/c/`, `/collections/…` ohne Produkt, `/herren/…`-Bereichsseiten …); eine geladene Seite ohne Produktdaten gilt als „keine
+Produktseite“ (Liste in JSON-LD oder gar keine Produkthinweise); **nicht prüfbare Shops (Bot-Schutz) werden nicht mehr
+angezeigt**. Herren/Damen wird aus Zielgruppe (JSON-LD), Adresse, Produktname, Brotkrumen und Seitentitel erkannt; Artikel
+der falschen Abteilung fallen weg (Unisex und Unbekanntes bleiben). Angezeigt werden Name, Preis und Bild laut Produktseite.
+Die Gründe für Aussortiertes stehen unter den Treffern. Prompt-Version im Cache-Schlüssel: Ergebnisse älterer Versionen
+gelten nicht mehr.
 Kosten ca. 0,15 USD gesamt; Ratenlimit je 3/Minute, 20/Tag. Ergebnis 7 Tage in `analysis_cache` (`outfit_shopping`), Schlüssel
 aus Teil, Anlass, Jahreszeit und Profil.
 

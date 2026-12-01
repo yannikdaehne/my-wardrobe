@@ -3,6 +3,22 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unveröffentlicht] – Capsule Wardrobe
+### Geändert
+- **Shopping-Assistent übersichtlicher:** Startseite `/shopping` mit Kacheln in zwei Gruppen – „Kaufen“ (Outfit
+  zusammenstellen, Passendes Teil finden, Lohnt sich dieser Kauf?) und „Planen“ (Capsule Wardrobe mit Fortschritt,
+  Schrank-Check mit Outfit-Zahl). Jedes Werkzeug hat eine eigene Seite (`/shopping/outfit`, `/piece`, `/check`, `/capsule`,
+  `/analysis`) mit Zurück-Link; doppelte Überschriften entfallen. „Finden“ in der Capsule öffnet die Teil-Suche vorbelegt
+  (`/shopping/piece?type=…&wish=…`). Alte Links (`/shopping?anchor=`, `?check=`) werden weitergeleitet.
+- **Capsule übersichtlicher:** kompakter Kopf (Farbpunkte der Palette mit Konzept in einer Zeile, Fortschrittsbalken mit
+  Outfit-Zahlen), Filter „Fehlt · Vorhanden · Alle“ über einem einzigen Raster (fehlende Teile nach Priorität, sonst nach
+  Bereich; jedes Teil nur einmal). Ein Tipp auf ein fehlendes Teil öffnet ein Fenster mit großem Beispielbild, Begründung,
+  „Merken“ und „Passend finden“. Konzept und Palette, Neu erstellen und Beispielbilder im Menü ⋯.
+### Behoben
+- **Falsche Produktvorschläge** (Passendes Teil finden, Outfit-Assistent): Such- und Kategorieseiten werden an der Adresse
+  und am Seiteninhalt erkannt und verworfen; Shops, die keine Prüfung zulassen, werden nicht mehr angezeigt; Artikel der
+  falschen Abteilung (Damen statt Herren und umgekehrt) fallen weg. Name, Preis und Bild kommen von der Produktseite.
+  Prompts `piece-search@6`, `outfit-shop@10` verlangen ausdrücklich die Abteilung; alte gespeicherte Ergebnisse gelten
+  nicht mehr. Unter den Treffern steht, warum wie viele aussortiert wurden.
 ### Hinzugefügt
 - **Beispielbilder in der Capsule:** Direkt nach dem Erstellen erzeugt Google Gemini für jedes fehlende Teil ein
   freigestelltes Beispielbild (parallel, ca. 0,034 USD je Bild, ca. 0,30 USD bei 9 Teilen), gekennzeichnet als

@@ -148,7 +148,7 @@ export default async function ItemDetailPage({ params }: PageProps<"/wardrobe/[i
             <div className="flex flex-wrap gap-2">
               <Link href={`/outfits/new?item=${item.id}`} className={buttonClasses("secondary", "sm")}>Outfit zusammenstellen</Link>
               <Link href={`/generator?item=${item.id}`} className={buttonClasses("secondary", "sm")}>Outfits generieren</Link>
-              <Link href={`/shopping?anchor=${item.id}`} className={buttonClasses("ghost", "sm")}>Passendes dazu kaufen</Link>
+              <Link href={`/shopping/outfit?anchor=${item.id}`} className={buttonClasses("ghost", "sm")}>Passendes dazu kaufen</Link>
             </div>
           )}
         </div>

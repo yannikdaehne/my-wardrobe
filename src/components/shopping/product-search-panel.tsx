@@ -124,7 +124,7 @@ export function ProductSearchPanel({
                     {p.reason && <p className="mt-0.5 line-clamp-2 text-xs text-ink-soft">{p.reason}</p>}
                   </div>
                   <div className="flex items-center gap-1">
-                    <Link href={`/shopping?check=${encodeURIComponent(p.url)}`} className={buttonClasses("secondary", "sm")}>Prüfen</Link>
+                    <Link href={`/shopping/check?check=${encodeURIComponent(p.url)}`} className={buttonClasses("secondary", "sm")}>Prüfen</Link>
                     <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" aria-label={`${p.name} im Shop öffnen`} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:text-ink">
                       <ExternalLink aria-hidden className="h-4 w-4" strokeWidth={1.5} />
                     </a>

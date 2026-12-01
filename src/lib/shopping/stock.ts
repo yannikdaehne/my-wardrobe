@@ -5,6 +5,7 @@
  */
 import type { SizeField } from "@/lib/style/schema";
 import type { Slot } from "@/lib/outfits/slots";
+import { detectGender, type Gender, urlWords } from "./product-page";
 
 export type StockStatus =
   /** Lieferbar, und die gewünschte Größe ist ausdrücklich lieferbar */
@@ -15,11 +16,11 @@ export type StockStatus =
   | "size_unavailable"
   /** Ausverkauft / nicht mehr erhältlich */
   | "sold_out"
-  /** Keine Produktseite (Weiterleitung auf Kategorie/Startseite, Fehlerseite) */
+  /** Keine Produktseite (Such-/Kategorieseite, Weiterleitung auf Kategorie/Startseite, Fehlerseite) */
   | "not_product"
   /** Seite existiert nicht (404/410) */
   | "gone"
-  /** Nicht prüfbar (Shop blockiert automatische Abrufe, keine strukturierten Daten) */
+  /** Nicht prüfbar (Shop blockiert automatische Abrufe; Produktseite ohne strukturierte Daten) – wird nicht angezeigt */
   | "unknown";
 
 export type StockCheck = {
@@ -33,10 +34,14 @@ export type StockCheck = {
   /** Preis laut Seite (niedrigstes lieferbares Angebot), sonst null */
   price?: number | null;
   currency?: string | null;
+  /** Produktname laut Seite (strukturierte Daten), sonst null */
+  name?: string | null;
+  /** Herren/Damen/Unisex laut Seite bzw. Adresse, sonst null */
+  gender?: Gender | null;
 };
 
-/** Diese Ergebnisse werden nie angezeigt. */
-export const REJECTED: StockStatus[] = ["size_unavailable", "sold_out", "not_product", "gone"];
+/** Diese Ergebnisse werden nie angezeigt (nicht Prüfbares auch nicht: nur bestätigte Produktseiten zählen). */
+export const REJECTED: StockStatus[] = ["size_unavailable", "sold_out", "not_product", "gone", "unknown"];
 /** Bestätigt lieferbar. */
 export const CONFIRMED: StockStatus[] = ["size_available", "available"];
 
@@ -132,18 +137,63 @@ function jsonLdNodes(html: string): Obj[] {
   return nodes;
 }
 
+const LISTING_TYPES = ["itemlist", "collectionpage", "searchresultspage", "offercatalog"];
+
+function metaContent(html: string, key: string): string | null {
+  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${key.replace(/[.:]/g, "\\$&")}["'][^>]*>`, "i");
+  const tag = html.match(re)?.[0];
+  const m = tag?.match(/content=["']([^"']*)["']/i);
+  return m ? m[1].trim() || null : null;
+}
+
+/** Hinweise, dass es eine einzelne Produktseite ist, auch ohne JSON-LD (Open Graph, Mikrodaten). */
+function productSignals(html: string): boolean {
+  return /^product/i.test(metaContent(html, "og:type") ?? "") || !!metaContent(html, "product:price:amount") || /itemtype=["']https?:\/\/schema\.org\/Product["']/i.test(html);
+}
+
+/** Herren/Damen: Zielgruppe in den Daten, Adresse, Produktname, Kategoriepfad, Seitentitel. */
+function genderOf(html: string, nodes: Obj[], products: Obj[], url: string | null): Gender | null {
+  const audience = products.flatMap((p) => [
+    ...arr(p.audience).filter(isObj).flatMap((a) => [text(a.suggestedGender ?? null), text(a.audienceType ?? null)]),
+    text(p.gender ?? null),
+  ]);
+  const crumbs = nodes
+    .filter((n) => types(n).includes("breadcrumblist"))
+    .flatMap((n) => arr(n.itemListElement).filter(isObj).map((e) => text(e.name ?? null) ?? (isObj(e.item ?? null) ? text((e.item as Obj).name ?? null) : null)))
+    .filter(Boolean)
+    .join(" ");
+  const title = metaContent(html, "og:title") ?? html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1] ?? null;
+  return detectGender([
+    ...audience,
+    url ? urlWords(url) : null,
+    ...products.map((p) => text(p.name ?? null)),
+    crumbs || null,
+    ...products.map((p) => text(p.category ?? null)),
+    title,
+  ]);
+}
+
 /**
  * Bewertet das HTML einer Produktseite. `pathChanged`: Die Seite wurde auf einen anderen Pfad
- * umgeleitet (typisch für ausgelistete Artikel → Kategorie- oder Startseite).
+ * umgeleitet (typisch für ausgelistete Artikel → Kategorie- oder Startseite). `url`: endgültige Adresse.
  */
-export function checkStock(html: string, opts: { wantedSize: string | null; pathChanged: boolean }): StockCheck {
+export function checkStock(html: string, opts: { wantedSize: string | null; pathChanged: boolean; url?: string | null }): StockCheck {
   const nodes = jsonLdNodes(html);
   const products = nodes.filter((n) => types(n).some((t) => t === "product" || t === "productgroup"));
   let price: { price: number | null; currency: string | null } = { price: null, currency: null };
+  const name = products.map((p) => text(p.name ?? null)).find(Boolean)?.slice(0, 160) ?? null;
+  const gender = genderOf(html, nodes, products, opts.url ?? null);
   const result = (status: StockStatus, sizesInStock: string[] = [], image: string | null = null): StockCheck => ({
-    status, sizesInStock: sizesInStock.slice(0, 30), wantedSize: opts.wantedSize, image, ...price,
+    status, sizesInStock: sizesInStock.slice(0, 30), wantedSize: opts.wantedSize, image, ...price, name, gender,
   });
-  if (!products.length) return result(opts.pathChanged ? "not_product" : "unknown");
+  if (!products.length) {
+    // Liste (Suche, Kategorie) oder gar keine Produkthinweise → keine Produktseite; sonst Produktseite ohne Daten
+    const listing = nodes.some((n) => types(n).some((t) => LISTING_TYPES.includes(t)));
+    return result(opts.pathChanged || listing || !productSignals(html) ? "not_product" : "unknown");
+  }
+  // Mehrere verschiedene Produkte ohne gemeinsame Gruppe: Listen- oder Vergleichsseite
+  const distinct = new Set(products.filter((p) => !types(p).includes("productgroup")).map((p) => text(p.name ?? null) ?? ""));
+  if (distinct.size > 3 && !products.some((p) => types(p).includes("productgroup"))) return result("not_product");
 
   const offers: Offer[] = [];
   for (const p of products) {

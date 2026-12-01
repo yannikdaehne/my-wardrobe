@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Slot } from "@/lib/outfits/slots";
 import type { FoundProduct } from "./product-search";
+import { departmentMatches, type Gender } from "./product-page";
 import { CONFIRMED, REJECTED, type StockStatus } from "./stock";
 import { hasTrendName, isTrendShop } from "./host-stats";
 import { TYPE_INFO } from "./capsule";
@@ -91,6 +92,8 @@ export type ShopProduct = FoundProduct & {
   wantedSize?: string | null;
   /** Produktbild laut Seite (Vorlage für das Model-Bild) */
   image?: string | null;
+  /** Herren/Damen/Unisex laut Seite */
+  gender?: Gender | null;
   /** Gespeichertes Vorschaubild im eigenen Speicher (Pfad) bzw. signierte URL zur Anzeige */
   thumbPath?: string | null;
   thumbUrl?: string | null;
@@ -98,20 +101,37 @@ export type ShopProduct = FoundProduct & {
 export type OutfitPieceResult = PlannedPiece & { products: ShopProduct[] };
 
 /**
- * Nach der Prüfung: Ausverkauftes, nicht Erreichbares und falsche Größen fallen weg; bestätigt
- * Lieferbares steht vorn, nicht Prüfbares danach.
+ * Nach der Prüfung bleiben nur bestätigte Produktseiten: Ausverkauftes, nicht Erreichbares, falsche Größen,
+ * Such-/Kategorieseiten, nicht prüfbare Shops und Artikel der falschen Abteilung (Damen statt Herren …) fallen weg.
+ * Bestätigt in der gewünschten Größe steht vorn.
  */
-export function rankChecked<T extends { stock?: StockStatus; url?: string; name?: string }>(products: T[], max = 3): { kept: T[]; rejected: number } {
-  // Ausgeschlossen: Prüfung negativ oder Shop nach einem Trend-Schlagwort benannt
-  const ok = products.filter((p) => (!p.stock || !REJECTED.includes(p.stock)) && !(p.url && isTrendShop(p.url)));
-  // Bestätigt vor nicht prüfbar; innerhalb dessen Angebote ohne Trend-Schlagwort im Namen zuerst
-  const rank = (p: T) => (p.stock && CONFIRMED.includes(p.stock) ? (p.stock === "size_available" ? 0 : 2) : 4) + (p.name && hasTrendName(p.name) ? 1 : 0);
-  return { kept: [...ok].sort((a, b) => rank(a) - rank(b)).slice(0, max), rejected: products.length - ok.length };
+export function rankChecked<T extends { stock?: StockStatus; url?: string; name?: string; gender?: Gender | null }>(
+  products: T[],
+  max = 3,
+  opts: { department?: "men" | "women" | "all" | null } = {},
+): { kept: T[]; rejected: number; unverifiable: number; wrongDepartment: number } {
+  const unverifiable = products.filter((p) => !p.stock || p.stock === "unknown").length;
+  const wrongDepartment = products.filter((p) => p.stock && CONFIRMED.includes(p.stock) && !departmentMatches(p.gender, opts.department ?? null)).length;
+  // Derselbe Artikel unter anderer Adresse (Farbparameter, .de/.at): nur einmal – gleicher Name laut Seite
+  const seen = new Set<string>();
+  const ok = products.filter((p) => {
+    if (!p.stock || REJECTED.includes(p.stock) || (p.url && isTrendShop(p.url)) || !departmentMatches(p.gender, opts.department ?? null)) return false;
+    const key = (p.name ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (key && seen.has(key)) return false;
+    if (key) seen.add(key);
+    return true;
+  });
+  // Gewünschte Größe bestätigt zuerst; innerhalb dessen Angebote ohne Trend-Schlagwort im Namen zuerst
+  const rank = (p: T) => (p.stock === "size_available" ? 0 : 2) + (p.name && hasTrendName(p.name) ? 1 : 0);
+  return { kept: [...ok].sort((a, b) => rank(a) - rank(b)).slice(0, max), rejected: products.length - ok.length, unverifiable, wrongDepartment };
 }
 
 export type OutfitShopResult = {
   /** Treffer, die bei der Prüfung aussortiert wurden (ausverkauft, Größe fehlt, Seite weg) */
   rejected?: number;
+  /** Davon: Shop ließ keine Prüfung zu bzw. Artikel der falschen Abteilung (Damen statt Herren …) */
+  unverifiable?: number;
+  wrongDepartment?: number;
   title: string;
   idea: string;
   pieces: OutfitPieceResult[];

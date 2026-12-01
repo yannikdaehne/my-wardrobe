@@ -59,11 +59,31 @@ describe("Verfügbarkeit einer Produktseite", () => {
     expect(checkStock(page({ "@type": "Product", offers: [offer("InStock", "S")] }), { wantedSize: null, pathChanged: false }).status).toBe("available");
   });
 
-  it("keine Produktdaten: nach Weiterleitung keine Produktseite, sonst nicht prüfbar", () => {
+  it("keine Produktdaten: Liste oder ohne Produkthinweise → keine Produktseite; Produktseite ohne Daten → nicht prüfbar", () => {
     expect(checkStock("<html>Kategorie</html>", { wantedSize: null, pathChanged: true }).status).toBe("not_product");
-    expect(checkStock("<html>…</html>", { wantedSize: null, pathChanged: false }).status).toBe("unknown");
+    expect(checkStock("<html>…</html>", { wantedSize: null, pathChanged: false }).status).toBe("not_product");
+    expect(checkStock(page({ "@type": "ItemList", itemListElement: [] }), { wantedSize: null, pathChanged: false }).status).toBe("not_product");
+    expect(checkStock(page({ "@type": "SearchResultsPage" }), { wantedSize: null, pathChanged: false }).status).toBe("not_product");
+    expect(checkStock('<html><head><meta property="og:type" content="product"></head></html>', { wantedSize: null, pathChanged: false }).status).toBe("unknown");
     expect(checkStock(page({ "@type": "Product", offers: { "@type": "Offer", price: 5 } }), { wantedSize: null, pathChanged: false }).status).toBe("unknown");
-    expect(checkStock('<script type="application/ld+json">{kaputt</script>', { wantedSize: null, pathChanged: false }).status).toBe("unknown");
+    expect(checkStock('<meta property="og:type" content="product"><script type="application/ld+json">{kaputt</script>', { wantedSize: null, pathChanged: false }).status).toBe("unknown");
+  });
+
+  it("viele verschiedene Produkte ohne Produktgruppe: Listenseite", () => {
+    const many = ["A", "B", "C", "D"].map((n) => ({ "@type": "Product", name: n, offers: offer("InStock") }));
+    expect(checkStock(page({ "@graph": many }), { wantedSize: null, pathChanged: false }).status).toBe("not_product");
+  });
+
+  it("liest Produktname und Abteilung (Zielgruppe, Adresse, Name, Brotkrumen)", () => {
+    const base = { "@type": "Product", name: "Slim Chino", offers: offer("InStock") };
+    const r = checkStock(page({ ...base, audience: { "@type": "PeopleAudience", suggestedGender: "female" } }), { wantedSize: null, pathChanged: false });
+    expect(r.name).toBe("Slim Chino");
+    expect(r.gender).toBe("women");
+    expect(checkStock(page(base), { wantedSize: null, pathChanged: false, url: "https://shop.de/herren/hosen/slim-chino-1234.html" }).gender).toBe("men");
+    expect(checkStock(page({ ...base, name: "Damen Chino Slim" }), { wantedSize: null, pathChanged: false }).gender).toBe("women");
+    const crumbs = { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", name: "Herren" }, { "@type": "ListItem", name: "Hosen" }] };
+    expect(checkStock(page({ "@graph": [base, crumbs] }), { wantedSize: null, pathChanged: false }).gender).toBe("men");
+    expect(checkStock(page(base), { wantedSize: null, pathChanged: false }).gender).toBeNull();
   });
 
   it("erkennt Weiterleitungen auf andere Pfade", () => {

@@ -57,6 +57,9 @@ export type PieceSearchResult = {
   rejected: number;
   /** Ohne belegten Link verworfen */
   discarded: number;
+  /** Davon: Shop ließ keine Prüfung zu bzw. Artikel der falschen Abteilung */
+  unverifiable?: number;
+  wrongDepartment?: number;
   searches: number;
   note: string | null;
   promptVersion: string;

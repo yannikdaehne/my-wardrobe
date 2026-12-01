@@ -8,6 +8,7 @@ import type { ShoppingPiece, ShoppingView } from "@/lib/db/shopping-view";
 import type { ModelType } from "@/lib/outfits/visualization";
 import { mainProduct, outfitPriceRange, type OutfitPieceResult, WISH_MAX } from "@/lib/shopping/outfit-shop";
 import type { ShopProduct } from "@/lib/shopping/outfit-shop";
+import { rejectedReasons } from "@/lib/shopping/product-page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -173,14 +174,8 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
 
   return (
     <section aria-labelledby="outfit-shop-title" className="rounded-(--radius-card) border border-line bg-surface p-5 md:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="outfit-shop-title" className="font-display text-xl text-ink">
-          Outfit zusammenstellen
-        </h2>
-        <p className="text-xs text-muted">Mit eigenen Teilen oder ganz neu – nach deinem Stilprofil, am Model gezeigt, mit Links zum Kaufen</p>
-      </div>
-
-      <div className="mt-4 space-y-3">
+      <h2 id="outfit-shop-title" className="sr-only">Outfit zusammenstellen</h2>
+      <div className="space-y-3">
         {/* Gewählte eigene Teile */}
         <div className="flex flex-wrap items-center gap-2">
           {anchors.map((a) => (
@@ -356,9 +351,9 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
 
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
               {result.cachedAt ? `Gespeichert vom ${new Date(result.cachedAt).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} – ohne neue Kosten. ` : ""}
-              Preise laut Websuche, ungeprüft; „Prüfen“ lädt die Produktseite und bewertet den Kauf. Das Bild zeigt die mit „Im Bild“ markierten Produkte; Details können abweichen.
+              Nur geprüfte Produktseiten, Preise laut Shop; „Prüfen“ bewertet den Kauf. Das Bild zeigt die mit „Im Bild“ markierten Produkte; Details können abweichen.
               {result.discarded > 0 && ` ${result.discarded} Treffer ohne belegten Link verworfen.`}
-              {(result.rejected ?? 0) > 0 && ` ${result.rejected} Treffer aussortiert (ausverkauft, Seite nicht mehr vorhanden oder nicht in deiner Größe).`}
+              {(result.rejected ?? 0) > 0 && ` ${result.rejected} Treffer aussortiert – ${rejectedReasons(result)}.`}
             </p>
             {result.note && <p className="mt-1 text-[11px] text-muted">{result.note}</p>}
           </div>
@@ -521,7 +516,7 @@ function ProductRow({
             <Heart aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         )}
-        <Link href={`/shopping?check=${encodeURIComponent(p.url)}`} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
+        <Link href={`/shopping/check?check=${encodeURIComponent(p.url)}`} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
           Prüfen
         </Link>
         <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className={cn(buttonClasses("secondary", "sm"), "h-8 px-2.5 text-xs")}>

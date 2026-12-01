@@ -4,6 +4,7 @@ import { fitToBudget, type OutfitPlan, type OutfitShopResult, outfitPlanSchema, 
 import { TYPE_INFO } from "@/lib/shopping/capsule";
 import { matchSearchUrl, sanitizeProducts } from "@/lib/shopping/product-search";
 import { sizeFieldFor } from "@/lib/shopping/stock";
+import { departmentKey, genderOfText } from "@/lib/shopping/product-page";
 import { verifyAll } from "@/lib/shopping/verify-products";
 import { recordShopChecks, shopHintsForPrompt } from "@/lib/db/shop-hosts";
 import type { SizeField } from "@/lib/style/schema";
@@ -141,14 +142,29 @@ export async function findOutfitProducts(
   await recordShopChecks(input.userId, jobs.map((j, i) => ({ url: j.url, status: checks[i].status })));
   let k = 0;
   let rejected = 0;
+  let unverifiable = 0;
+  let wrongDepartment = 0;
+  const department = departmentKey(input.department);
   const pieces = candidates.map((c) => {
     const checked: ShopProduct[] = c.products.map((prod) => {
       const ch = checks[k++];
-      return { ...prod, price: ch.price ?? prod.price, currency: ch.price != null ? (ch.currency ?? "EUR") : prod.currency, stock: ch.status, wantedSize: c.wantedSize, image: ch.image };
+      // Name, Preis, Bild und Abteilung laut Produktseite haben Vorrang vor der Meldung aus der Suche
+      return {
+        ...prod,
+        name: ch.name ?? prod.name,
+        price: ch.price ?? prod.price,
+        currency: ch.price != null ? (ch.currency ?? "EUR") : prod.currency,
+        stock: ch.status,
+        wantedSize: c.wantedSize,
+        image: ch.image,
+        gender: ch.gender ?? genderOfText(prod.name),
+      };
     });
     const affordable = fitToBudget(checked, c.piece.maxPrice);
-    const r = rankChecked(affordable, 3);
+    const r = rankChecked(affordable, 3, { department });
     rejected += r.rejected + (checked.length - affordable.length);
+    unverifiable += r.unverifiable;
+    wrongDepartment += r.wrongDepartment;
     return { ...c.piece, products: r.kept };
   });
   return {
@@ -159,6 +175,8 @@ export async function findOutfitProducts(
     searches: run.searches,
     discarded,
     rejected,
+    unverifiable,
+    wrongDepartment,
     promptVersion: OUTFIT_SHOP_PROMPT_VERSION,
   };
 }

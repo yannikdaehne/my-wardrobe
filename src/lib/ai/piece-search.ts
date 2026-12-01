@@ -2,6 +2,7 @@ import "server-only";
 import type { PieceSearchResult, PieceType } from "@/lib/shopping/piece-finder";
 import { fitToBudget, rankChecked, type ShopProduct } from "@/lib/shopping/outfit-shop";
 import { matchSearchUrl, sanitizeProducts } from "@/lib/shopping/product-search";
+import { departmentKey, genderOfText } from "@/lib/shopping/product-page";
 import { verifyAll } from "@/lib/shopping/verify-products";
 import { recordShopChecks, shopHintsForPrompt } from "@/lib/db/shop-hosts";
 import { saveThumbs } from "@/lib/db/shop-thumbs";
@@ -43,7 +44,7 @@ export async function searchPiece(input: PieceSearchInput): Promise<PieceSearchR
   // Zwei kürzere Suchen gleichzeitig mit verschiedenem Schwerpunkt (statt einer langen nacheinander)
   const focus = [
     "Schwerpunkt dieser Suche: offizielle Markenshops und spezialisierte Händler, bevorzugt die prüfbaren Shops aus <shops>.",
-    "Schwerpunkt dieser Suche: große Onlineshops und Kaufhäuser (z. B. Zalando, About You, Otto, Breuninger, Peek & Cloppenburg).",
+    "Schwerpunkt dieser Suche: große Onlineshops, Kaufhäuser und Markenshops großer Modemarken (z. B. Zalando, Breuninger, Peek & Cloppenburg, Tom Tailor, Gant, s.Oliver) – nicht Otto oder About You, deren Seiten sich nicht prüfen lassen.",
   ];
   const runs = await Promise.allSettled(
     focus.map((f) =>
@@ -73,15 +74,17 @@ export async function searchPiece(input: PieceSearchInput): Promise<PieceSearchR
   await recordShopChecks(input.userId, candidates.map((p, i) => ({ url: p.url, status: checks[i].status })));
   const checked: ShopProduct[] = candidates.map((p, i) => ({
     ...p,
-    // Preis laut Produktseite hat Vorrang vor dem (ungeprüften) Preis aus dem Suchergebnis
+    // Name, Preis, Bild und Abteilung laut Produktseite haben Vorrang vor der (ungeprüften) Meldung aus der Suche
+    name: checks[i].name ?? p.name,
     price: checks[i].price ?? p.price,
     currency: checks[i].price != null ? (checks[i].currency ?? "EUR") : p.currency,
     stock: checks[i].status,
     wantedSize: input.wantedSize,
     image: checks[i].image,
+    gender: checks[i].gender ?? genderOfText(p.name),
   }));
   const affordable = fitToBudget(checked, input.budget);
-  const ranked = rankChecked(affordable, MAX_SHOWN);
+  const ranked = rankChecked(affordable, MAX_SHOWN, { department: departmentKey(input.department) });
   // Vorschaubilder für das Ergebnisfenster (eigener Speicher; fremde Bilder blockiert die CSP)
   const withThumbs = await saveThumbs(input.userId, ranked.kept);
   return {
@@ -93,6 +96,8 @@ export async function searchPiece(input: PieceSearchInput): Promise<PieceSearchR
     products: withThumbs,
     rejected: ranked.rejected + (checked.length - affordable.length) + (clean.products.length - candidates.length),
     discarded: clean.discarded,
+    unverifiable: ranked.unverifiable,
+    wrongDepartment: ranked.wrongDepartment,
     searches: run.searches,
     note: run.data.note?.slice(0, 400) ?? null,
     promptVersion: PIECE_SEARCH_PROMPT_VERSION,

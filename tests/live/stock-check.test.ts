@@ -19,7 +19,7 @@ const ENTRIES = (process.env.STOCK_URLS ?? "https://www.bergzeit.de/p/mazine-her
 describe.each(ENTRIES)("Verfügbarkeit $url", ({ url, size }) => {
   it("liefert ein Prüfergebnis", async () => {
     const r = await verifyProduct(url, size);
-    console.log(`${r.status.padEnd(17)} Größe ${size ?? "-"} | lieferbar: ${r.sizesInStock.slice(0, 12).join(", ") || "–"} | Preis ${r.price ?? "–"} ${r.currency ?? ""} | ${new URL(url).hostname}`);
+    console.log(`${r.status.padEnd(17)} ${String(r.gender ?? "-").padEnd(6)} Größe ${size ?? "-"} | lieferbar: ${r.sizesInStock.slice(0, 8).join(", ") || "–"} | Preis ${r.price ?? "–"} ${r.currency ?? ""} | ${r.name?.slice(0, 50) ?? "–"} | ${url.slice(0, 90)}`);
     expect(["size_available", "available", "size_unavailable", "sold_out", "not_product", "gone", "unknown"]).toContain(r.status);
   }, 20_000);
 });

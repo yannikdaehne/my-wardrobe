@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, ImageIcon, Search, Shirt, Sparkles } from "lucide-react";
+import { Heart, MoreHorizontal, Search, Shirt, Sparkles } from "lucide-react";
 import { capsuleImagesAction, createCapsuleAction, wishlistRecommendationAction } from "@/app/(app)/shopping/actions";
 import type { CapsuleGapView, CapsuleView, ShoppingView } from "@/lib/db/shopping-view";
 import { CAPSULE_SEASONS, CAPSULE_SIZES, type CapsuleSeason, type CapsuleSize } from "@/lib/shopping/capsule-wardrobe";
 import type { Slot } from "@/lib/outfits/slots";
 import { COLORS } from "@/lib/wardrobe/vocabulary";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { Dialog } from "@/components/ui/dialog";
+import { Menu, type MenuItem } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
-import { prefillPieceFinder } from "./piece-finder";
 
 const GROUPS: { label: string; slots: Slot[] }[] = [
   { label: "Oberteile", slots: ["top"] },
@@ -26,6 +27,8 @@ const GROUPS: { label: string; slots: Slot[] }[] = [
 const PRIORITY = { 1: "Zuerst", 2: "Sinnvoll", 3: "Kann warten" } as Record<number, string>;
 const num = (n: number) => `${n.toLocaleString("de-DE")}${n >= 9999 ? "+" : ""}`;
 const gapTitle = (g: CapsuleGapView) => (g.color && !g.label.toLowerCase().includes(g.color.toLowerCase()) ? `${g.label} in ${g.color}` : g.label);
+/** „Finden“: öffnet „Passendes Teil finden“ mit Art und Bezeichnung vorbelegt. */
+const findHref = (g: CapsuleGapView) => `/shopping/piece?${new URLSearchParams({ type: g.type, wish: gapTitle(g) })}`;
 
 function Swatch({ hex, size = "md" }: { hex: string | null; size?: "sm" | "md" }) {
   return <span aria-hidden className={cn("inline-block shrink-0 rounded-full border border-black/10", size === "md" ? "h-5 w-5" : "h-3 w-3")} style={{ background: hex ?? "transparent" }} />;
@@ -95,68 +98,68 @@ function CreateControls({ season, initialSize, hasCapsule, aiAvailable, withImag
   );
 }
 
-function GapRow({ g, wishlisted, onWish, loading }: { g: CapsuleGapView; wishlisted: boolean; onWish: (g: CapsuleGapView) => void; loading: boolean }) {
+type Filter = "missing" | "have" | "all";
+
+function PieceTile({ p }: { p: CapsuleView["pieces"][number] }) {
   return (
-    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
-      <div className="flex min-w-0 flex-1 gap-3">
-        <GapImage g={g} loading={loading} size="row" />
-        <div className="min-w-0">
-          <p className="text-[15px] text-ink">{gapTitle(g)}</p>
-          <p className="mt-0.5 text-sm text-ink-soft">{g.why}</p>
-          <p className="mt-1 text-xs text-muted">
-            {PRIORITY[g.priority] ?? "Sinnvoll"}
-            {g.outfits > 0 && ` · ${num(g.outfits)} Outfit${g.outfits === 1 ? "" : "s"} in der Capsule`}
-          </p>
-        </div>
-      </div>
-      <div className="flex shrink-0 gap-2 pl-15 sm:pl-0">
-        {wishlisted ? (
-          <span className="flex h-8 items-center gap-1.5 px-3 text-xs text-muted"><Heart aria-hidden className="h-3.5 w-3.5 fill-current" /> Gemerkt</span>
+    <Link href={`/wardrobe/${p.id}`} className="group block" title={p.role}>
+      <div className="aspect-[3/4] overflow-hidden rounded-sm border border-line bg-photo">
+        {p.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={p.imageUrl} alt={p.name} loading="lazy" className="h-full w-full object-contain p-1.5 transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
-          <Button size="sm" variant="ghost" onClick={() => onWish(g)}><Heart aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} /> Merken</Button>
+          <span className="flex h-full items-center justify-center"><Shirt aria-hidden className="h-6 w-6 text-line-strong" strokeWidth={1} /></span>
         )}
-        <Button size="sm" variant="secondary" onClick={() => prefillPieceFinder({ typeKey: g.type, wish: gapTitle(g) })}>
-          <Search aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} /> Finden
-        </Button>
       </div>
-    </li>
+      <p className="mt-1.5 line-clamp-2 text-xs text-ink-soft group-hover:text-ink">{p.name}</p>
+    </Link>
   );
 }
 
-function CapsuleGrid({ c, loading }: { c: CapsuleView; loading: boolean }) {
+function GapTile({ g, loading, wishlisted, onOpen }: { g: CapsuleGapView; loading: boolean; wishlisted: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="group block w-full text-left" aria-label={`${gapTitle(g)} – Details`}>
+      <div className="relative">
+        <GapImage g={g} loading={loading} size="tile" />
+        {wishlisted && <Heart aria-label="Gemerkt" className="absolute top-1.5 right-1.5 h-3.5 w-3.5 fill-current text-ink" />}
+      </div>
+      <p className="mt-1.5 line-clamp-2 text-xs text-ink-soft group-hover:text-ink">{gapTitle(g)}</p>
+    </button>
+  );
+}
+
+const GRID = "grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6";
+
+/** Ein Raster: „Fehlt“ nach Priorität, sonst nach Bereich. */
+function CapsuleGrid({ c, filter, loading, wished, onOpen }: { c: CapsuleView; filter: Filter; loading: boolean; wished: Set<string>; onOpen: (g: CapsuleGapView) => void }) {
+  const gapTile = (g: CapsuleGapView) => (
+    <li key={g.key}><GapTile g={g} loading={loading && !g.imageUrl} wishlisted={wished.has(gapTitle(g))} onOpen={() => onOpen(g)} /></li>
+  );
+  if (filter === "missing") {
+    const groups = [1, 2, 3].map((p) => ({ p, gaps: c.gaps.filter((g) => (g.priority || 2) === p) })).filter((x) => x.gaps.length);
+    return (
+      <div className="space-y-6">
+        {groups.map(({ p, gaps }) => (
+          <div key={p}>
+            <p className="eyebrow mb-2">{p === 1 ? "Zuerst kaufen" : PRIORITY[p]} · {gaps.length}</p>
+            <ul className={GRID}>{gaps.map(gapTile)}</ul>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
       {GROUPS.map((group) => {
         const have = c.pieces.filter((p) => group.slots.includes(p.slot));
-        const gaps = c.gaps.filter((g) => group.slots.includes(g.slot));
+        const gaps = filter === "all" ? c.gaps.filter((g) => group.slots.includes(g.slot)) : [];
         if (!have.length && !gaps.length) return null;
         return (
           <div key={group.label}>
             <p className="eyebrow mb-2">{group.label} · {have.length + gaps.length}</p>
-            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-6">
-              {have.map((p) => (
-                <li key={p.id}>
-                  <Link href={`/wardrobe/${p.id}`} className="group block" title={p.role}>
-                    <div className="aspect-[3/4] overflow-hidden rounded-sm border border-line bg-photo">
-                      {p.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={p.imageUrl} alt={p.name} loading="lazy" className="h-full w-full object-contain p-1.5 transition-transform duration-500 group-hover:scale-[1.03]" />
-                      ) : (
-                        <span className="flex h-full items-center justify-center"><Shirt aria-hidden className="h-6 w-6 text-line-strong" strokeWidth={1} /></span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 line-clamp-2 text-xs text-ink-soft group-hover:text-ink">{p.name}</p>
-                  </Link>
-                </li>
-              ))}
-              {gaps.map((g) => (
-                <li key={g.key}>
-                  <button type="button" onClick={() => prefillPieceFinder({ typeKey: g.type, wish: gapTitle(g) })} className="group block w-full text-left" title={`${g.why} – passendes Teil finden`}>
-                    <GapImage g={g} loading={loading} size="tile" />
-                    <p className="mt-1.5 line-clamp-2 text-xs text-ink-soft group-hover:text-ink">{gapTitle(g)}</p>
-                  </button>
-                </li>
-              ))}
+            <ul className={GRID}>
+              {have.map((p) => <li key={p.id}><PieceTile p={p} /></li>)}
+              {gaps.map(gapTile)}
             </ul>
           </div>
         );
@@ -171,16 +174,21 @@ export function CapsuleWardrobe({ view }: { view: ShoppingView }) {
   const [season, setSeason] = useState<CapsuleSeason>(current);
   const [wished, setWished] = useState<Set<string>>(new Set(view.wishlisted));
   const [msg, setMsg] = useState<string | null>(null);
-  const [, start] = useTransition();
+  const [wishing, start] = useTransition();
   const router = useRouter();
   const [imaging, setImaging] = useState<CapsuleSeason | null>(null);
   const [imageMsg, setImageMsg] = useState<string | null>(null);
+  const [filterBySeason, setFilterBySeason] = useState<Partial<Record<CapsuleSeason, Filter>>>({});
+  const [openGap, setOpenGap] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<null | "concept" | "recreate">(null);
   const c = bySeason[season];
   const withImages = view.capsule.imagesAvailable;
   const loadingImages = imaging === season;
   const withoutImage = c ? c.gaps.filter((g) => !g.imageUrl).length : 0;
+  const filter: Filter = filterBySeason[season] ?? (c && c.gaps.length ? "missing" : "all");
+  const gap = c?.gaps.find((g) => g.key === openGap) ?? null;
 
-  /** Beispielbilder erzeugen – automatisch nach dem Erstellen, sonst per Knopf für fehlende Bilder. */
+  /** Beispielbilder erzeugen – automatisch nach dem Erstellen, sonst über das Menü für fehlende Bilder. */
   async function makeImages(s: CapsuleSeason) {
     if (!withImages) return;
     setImaging(s);
@@ -205,15 +213,43 @@ export function CapsuleWardrobe({ view }: { view: ShoppingView }) {
     });
   }
 
+  const created = () => {
+    setDialog(null);
+    setFilterBySeason((f) => ({ ...f, [season]: undefined }));
+    void makeImages(season);
+  };
+
+  const menuItems: MenuItem[] = c
+    ? [
+        { label: "Konzept und Palette", onSelect: () => setDialog("concept") },
+        { label: "Neu erstellen …", onSelect: () => setDialog("recreate"), disabled: !view.aiAvailable },
+        ...(withImages && withoutImage > 0 && !loadingImages
+          ? [{ label: `${withoutImage === c.gaps.length ? "Beispielbilder" : `${withoutImage} fehlende Beispielbilder`} erzeugen (ca. ${(withoutImage * 0.034).toFixed(2).replace(".", ",")} USD)`, onSelect: () => void makeImages(season) }]
+          : []),
+        { label: "Stilprofil öffnen", onSelect: () => router.push("/style-profile") },
+      ]
+    : [];
+  const share = c && c.pieces.length + c.gaps.length ? Math.round((c.pieces.length / (c.pieces.length + c.gaps.length)) * 100) : 0;
+  const stale = c ? [c.removed > 0 ? `${c.removed} Teil${c.removed === 1 ? " ist" : "e sind"} nicht mehr im Schrank` : null, c.stale.wardrobe ? "dein Schrank hat sich geändert" : null, c.stale.profile ? "dein Stilprofil hat sich geändert" : null].filter(Boolean) : [];
+
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Saison und Menü */}
+      <div className="flex items-center gap-2">
         {(["cold", "warm"] as const).map((s) => (
-          <Chip key={s} selected={season === s} onClick={() => setSeason(s)}>
-            {CAPSULE_SEASONS[s].label}{s === current ? " · jetzt" : ""}
+          <Chip key={s} selected={season === s} onClick={() => setSeason(s)} className="whitespace-nowrap">
+            {CAPSULE_SEASONS[s].label}
+            {s === current && <span className="hidden sm:inline"> · jetzt</span>}
           </Chip>
         ))}
-        <Link href="/style-profile" className="ml-auto text-xs text-muted underline-offset-4 hover:text-ink hover:underline">Stilprofil</Link>
+        {c && (
+          <Menu
+            className="ml-auto"
+            label="Weitere Aktionen"
+            items={menuItems}
+            trigger={<span className={buttonClasses("ghost", "icon")}><MoreHorizontal aria-hidden className="h-5 w-5" strokeWidth={1.5} /></span>}
+          />
+        )}
       </div>
 
       {!c ? (
@@ -223,88 +259,98 @@ export function CapsuleWardrobe({ view }: { view: ShoppingView }) {
             Die KI wählt aus deinem Schrank die Teile, die zu deinem Stilprofil passen und sich gut kombinieren lassen, legt eine
             Farbpalette fest und nennt die wenigen Teile, die noch fehlen.
           </p>
-          <CreateControls key={season} season={season} initialSize="standard" hasCapsule={false} aiAvailable={view.aiAvailable} withImages={withImages} onCreated={() => makeImages(season)} />
+          <CreateControls key={season} season={season} initialSize="standard" hasCapsule={false} aiAvailable={view.aiAvailable} withImages={withImages} onCreated={created} />
         </div>
       ) : (
-        <div className="mt-5 space-y-6">
-          {/* Konzept, Palette, Zahlen */}
-          <div className="grid gap-5 md:grid-cols-[1fr_auto]">
-            <div>
-              <p className="text-[15px] leading-relaxed text-ink-soft">{c.concept}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
-                <span className="flex flex-wrap items-center gap-2">
-                  Grundfarben
-                  {c.palette.base.map((p) => <span key={p.name} className="flex items-center gap-1.5 text-ink-soft"><Swatch hex={p.hex} size="sm" />{p.name}</span>)}
-                </span>
-                {c.palette.accents.length > 0 && (
-                  <span className="flex flex-wrap items-center gap-2">
-                    Akzente
-                    {c.palette.accents.map((p) => <span key={p.name} className="flex items-center gap-1.5 text-ink-soft"><Swatch hex={p.hex} size="sm" />{p.name}</span>)}
-                  </span>
-                )}
+        <div className="mt-5 space-y-5">
+          {/* Kompakter Kopf: Palette + Konzept in einer Zeile, Fortschritt */}
+          <div className="space-y-3">
+            <button type="button" onClick={() => setDialog("concept")} className="flex w-full items-center gap-3 text-left" aria-label="Konzept und Palette ansehen">
+              <span className="flex shrink-0 -space-x-1">
+                {[...c.palette.base, ...c.palette.accents].map((p) => <Swatch key={p.name} hex={p.hex} size="sm" />)}
+              </span>
+              <span className="line-clamp-1 min-w-0 flex-1 text-sm text-ink-soft hover:text-ink">{c.concept}</span>
+            </button>
+            <div className="flex items-center gap-3">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Capsule vorhanden" aria-valuemin={0} aria-valuemax={c.pieces.length + c.gaps.length} aria-valuenow={c.pieces.length}>
+                <div className="h-full rounded-full bg-ink" style={{ width: `${share}%` }} />
               </div>
+              <span className="shrink-0 text-xs text-ink-soft tabular-nums">
+                {c.pieces.length} von {c.pieces.length + c.gaps.length} · {num(c.outfitsNow)}{c.gaps.length > 0 ? ` → ${num(c.outfitsComplete)}` : ""} Outfits
+              </span>
             </div>
-            <dl className="grid grid-cols-3 gap-4 text-center md:w-80">
-              <div><dt className="text-xs text-muted">Vorhanden</dt><dd className="font-display text-2xl text-ink tabular-nums">{c.pieces.length}</dd></div>
-              <div><dt className="text-xs text-muted">Fehlen</dt><dd className="font-display text-2xl text-ink tabular-nums">{c.gaps.length}</dd></div>
-              <div>
-                <dt className="text-xs text-muted">Outfits</dt>
-                <dd className="font-display text-2xl text-ink tabular-nums">{num(c.outfitsNow)}</dd>
-                {c.gaps.length > 0 && <dd className="text-[11px] text-muted">komplett {num(c.outfitsComplete)}</dd>}
-              </div>
-            </dl>
+            {stale.length > 0 && (
+              <p className="text-xs text-muted">
+                {stale.join(", ").replace(/^./, (x) => x.toUpperCase())}.{" "}
+                {view.aiAvailable && <button type="button" onClick={() => setDialog("recreate")} className="underline underline-offset-4 hover:text-ink">Neu erstellen</button>}
+              </p>
+            )}
+            {(loadingImages || imageMsg) && (
+              <p role={imageMsg ? "alert" : "status"} className={cn("text-xs", imageMsg ? "text-danger" : "text-muted")}>
+                {loadingImages ? "Beispielbilder entstehen – etwa eine halbe Minute …" : imageMsg}
+              </p>
+            )}
           </div>
 
-          {(c.stale.profile || c.stale.wardrobe || c.removed > 0) && (
-            <p className="rounded-sm border border-line bg-canvas px-4 py-3 text-sm text-ink-soft">
-              {[
-                c.removed > 0 ? `${c.removed} Teil${c.removed === 1 ? " ist" : "e sind"} nicht mehr im Schrank.` : null,
-                c.stale.wardrobe ? "Dein Schrank hat sich seit der Erstellung geändert." : null,
-                c.stale.profile ? "Dein Stilprofil hat sich geändert." : null,
-              ].filter(Boolean).join(" ")}{" "}
-              Unten kannst du die Capsule neu erstellen.
-            </p>
-          )}
-
-          {c.gaps.length > 0 && (
-            <div>
-              <h3 className="font-display text-lg text-ink">Was noch fehlt</h3>
-              <ul className="mt-1 divide-y divide-line border-t border-line">
-                {c.gaps.map((g) => <GapRow key={g.key} g={g} wishlisted={wished.has(gapTitle(g))} onWish={wish} loading={loadingImages && !g.imageUrl} />)}
-              </ul>
-              {msg && <p role="alert" className="mt-2 text-sm text-danger">{msg}</p>}
-              {withImages && (loadingImages || withoutImage > 0 || imageMsg) && (
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted">
-                  {loadingImages ? (
-                    <span role="status">Beispielbilder entstehen – etwa eine halbe Minute …</span>
-                  ) : (
-                    <>
-                      {imageMsg && <span role="alert" className="text-danger">{imageMsg}</span>}
-                      {withoutImage > 0 && (
-                        <Button size="sm" variant="ghost" onClick={() => makeImages(season)}>
-                          <ImageIcon aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          {withoutImage === c.gaps.length ? "Beispielbilder erzeugen" : `${withoutImage} fehlende Beispielbilder erzeugen`} (ca. {(withoutImage * 0.034).toFixed(2).replace(".", ",")} USD)
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div>
-            <h3 className="mb-3 font-display text-lg text-ink">Deine Capsule</h3>
-            <CapsuleGrid c={c} loading={loadingImages} />
+          {/* Filter */}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Anzeigen">
+            {c.gaps.length > 0 && <Chip selected={filter === "missing"} onClick={() => setFilterBySeason((f) => ({ ...f, [season]: "missing" }))}>Fehlt {c.gaps.length}</Chip>}
+            <Chip selected={filter === "have"} onClick={() => setFilterBySeason((f) => ({ ...f, [season]: "have" }))}>Vorhanden {c.pieces.length}</Chip>
+            <Chip selected={filter === "all"} onClick={() => setFilterBySeason((f) => ({ ...f, [season]: "all" }))}>Alle {c.pieces.length + c.gaps.length}</Chip>
           </div>
 
-          <div className="border-t border-line pt-4">
-            <p className="mb-3 text-xs text-muted">
-              Erstellt am {new Date(c.createdAt).toLocaleDateString("de-DE")} · Größe {c.sizeLabel}
-            </p>
-            <CreateControls key={season} season={season} initialSize={c.size} hasCapsule aiAvailable={view.aiAvailable} withImages={withImages} onCreated={() => makeImages(season)} />
-          </div>
+          <CapsuleGrid c={c} filter={filter} loading={loadingImages} wished={wished} onOpen={(g) => { setMsg(null); setOpenGap(g.key); }} />
         </div>
+      )}
+
+      {/* Details eines fehlenden Teils */}
+      <Dialog
+        open={!!gap}
+        onClose={() => setOpenGap(null)}
+        title={gap ? gapTitle(gap) : ""}
+        description={gap ? `${PRIORITY[gap.priority] ?? "Sinnvoll"}${gap.outfits > 0 ? ` · ${num(gap.outfits)} Outfit${gap.outfits === 1 ? "" : "s"} in der Capsule` : ""}` : undefined}
+        footer={
+          gap && (
+            <div className="flex w-full gap-2">
+              {wished.has(gapTitle(gap)) ? (
+                <span className={cn(buttonClasses("ghost", "md"), "flex-1 text-muted")}><Heart aria-hidden className="h-4 w-4 fill-current" /> Gemerkt</span>
+              ) : (
+                <Button variant="secondary" className="flex-1" disabled={wishing} onClick={() => wish(gap)}><Heart aria-hidden className="h-4 w-4" strokeWidth={1.5} /> Merken</Button>
+              )}
+              <Link href={findHref(gap)} className={cn(buttonClasses("primary", "md"), "flex-1")}><Search aria-hidden className="h-4 w-4" strokeWidth={1.5} /> Passend finden</Link>
+            </div>
+          )
+        }
+      >
+        {gap && (
+          <div className="flex gap-4">
+            <div className="w-32 shrink-0 sm:w-40"><GapImage g={gap} loading={loadingImages && !gap.imageUrl} size="tile" /></div>
+            <div className="min-w-0">
+              <p className="text-[15px] leading-relaxed text-ink-soft">{gap.why}</p>
+              {gap.color && <p className="mt-3 flex items-center gap-2 text-xs text-muted"><Swatch hex={COLORS[gap.color] ?? null} size="sm" /> {gap.color}</p>}
+              {msg && <p role="alert" className="mt-3 text-sm text-danger">{msg}</p>}
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Konzept und Palette */}
+      {c && (
+        <Dialog open={dialog === "concept"} onClose={() => setDialog(null)} title={`Capsule ${c.seasonLabel}`} description={`Erstellt am ${new Date(c.createdAt).toLocaleDateString("de-DE")} · Größe ${c.sizeLabel}`}>
+          <p className="text-[15px] leading-relaxed text-ink-soft">{c.concept}</p>
+          <dl className="mt-5 space-y-2 text-sm">
+            <div className="flex flex-wrap items-center gap-3"><dt className="w-24 text-muted">Grundfarben</dt><dd className="flex flex-wrap gap-3">{c.palette.base.map((p) => <span key={p.name} className="flex items-center gap-1.5"><Swatch hex={p.hex} size="sm" />{p.name}</span>)}</dd></div>
+            {c.palette.accents.length > 0 && <div className="flex flex-wrap items-center gap-3"><dt className="w-24 text-muted">Akzente</dt><dd className="flex flex-wrap gap-3">{c.palette.accents.map((p) => <span key={p.name} className="flex items-center gap-1.5"><Swatch hex={p.hex} size="sm" />{p.name}</span>)}</dd></div>}
+            <div className="flex flex-wrap items-center gap-3"><dt className="w-24 text-muted">Outfits</dt><dd>{num(c.outfitsNow)} heute{c.gaps.length > 0 ? `, ${num(c.outfitsComplete)} mit allen fehlenden Teilen` : ""}</dd></div>
+          </dl>
+        </Dialog>
+      )}
+
+      {/* Neu erstellen */}
+      {c && (
+        <Dialog open={dialog === "recreate"} onClose={() => setDialog(null)} title="Capsule neu erstellen" description={`${c.seasonLabel} – ersetzt die bisherige Auswahl samt Beispielbildern.`}>
+          <CreateControls key={`${season}-${dialog}`} season={season} initialSize={c.size} hasCapsule aiAvailable={view.aiAvailable} withImages={withImages} onCreated={created} />
+        </Dialog>
       )}
     </div>
   );

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Heart, Link2, Loader2 } from "lucide-react";
 import { addToWishlistAction, assessCandidateAction } from "@/app/(app)/shopping/actions";
 import type { AssessmentView } from "@/lib/db/shopping";
@@ -40,8 +40,8 @@ const parseMoney = (v: string) => {
 
 /** Kaufberatung per Produktlink: Daten übernehmen, Kompatibilität berechnen, ggf. auf die Wunschliste. */
 export function PurchaseAdvisor({
-  categories, aiAvailable, budgetLeft = null, embedded = false,
-}: { categories: CategoryNode[]; aiAvailable: boolean; budgetLeft?: number | null; /** Ohne eigenen Rahmen und Titel (in einem einklappbaren Bereich) */ embedded?: boolean }) {
+  categories, aiAvailable, budgetLeft = null, embedded = false, hideTitle = false,
+}: { categories: CategoryNode[]; aiAvailable: boolean; budgetLeft?: number | null; /** Ohne eigenen Rahmen und Titel (in einem einklappbaren Bereich) */ embedded?: boolean; /** Mit Rahmen, aber ohne Titel (eigene Seite mit Seitentitel) */ hideTitle?: boolean }) {
   const [link, setLink] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; bookmarklet?: boolean } | null>(null);
@@ -76,14 +76,15 @@ export function PurchaseAdvisor({
     });
   }
 
-  // Aus der Produktsuche: /shopping?check=<url> prüft den Treffer direkt (auch bei Navigation innerhalb der Seite)
+  // Aus der Produktsuche: /shopping/check?check=<url> prüft den Treffer direkt (auch bei Navigation innerhalb der Seite)
   const searchParams = useSearchParams();
   const router = useRouter();
+  const pathname = usePathname();
   const checkParam = searchParams.get("check");
   const topRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!checkParam) return;
-    router.replace("/shopping", { scroll: false });
+    router.replace(pathname, { scroll: false });
     const url = extractUrls(checkParam)[0];
     if (url) {
       queueMicrotask(() => setLink(url));
@@ -160,16 +161,23 @@ export function PurchaseAdvisor({
   return (
     <div ref={topRef} className={cn("scroll-mt-20", embedded ? "space-y-5" : "space-y-8")}>
       <section className={embedded ? "" : "rounded-(--radius-card) border border-line bg-surface p-6 md:p-8"}>
-        {!embedded && (
+        {!embedded && !hideTitle && (
           <div className="mb-4 flex items-center gap-3">
             <Link2 aria-hidden className="h-5 w-5 text-taupe" strokeWidth={1.25} />
             <h2 className="font-display text-2xl">Lohnt sich dieser Kauf?</h2>
           </div>
         )}
-        <p className={cn("mb-4 max-w-2xl leading-relaxed text-muted", embedded ? "text-xs" : "text-sm")}>
-          Link zu einem Teil einfügen, das du kaufen möchtest: Die App zählt, wie viele Outfits es mit deinem Schrank ergibt, ob du schon etwas sehr Ähnliches
-          hast und ob es ins Budget passt – und sagt dir klar: Kaufen, Überlegen oder Eher nicht. {aiAvailable ? "Kategorie, Farbe und Formalität ergänzt die KI (ca. 0,002 USD)." : ""}
-        </p>
+        {hideTitle ? (
+          <p className="mb-4 max-w-2xl text-sm leading-relaxed text-muted">
+            Die App zählt, wie viele Outfits das Teil mit deinem Schrank ergibt, ob du schon etwas sehr Ähnliches hast und ob es ins Budget passt.
+            {aiAvailable ? " Kategorie, Farbe und Formalität ergänzt die KI (ca. 0,002 USD)." : ""}
+          </p>
+        ) : (
+          <p className={cn("mb-4 max-w-2xl leading-relaxed text-muted", embedded ? "text-xs" : "text-sm")}>
+            Link zu einem Teil einfügen, das du kaufen möchtest: Die App zählt, wie viele Outfits es mit deinem Schrank ergibt, ob du schon etwas sehr Ähnliches
+            hast und ob es ins Budget passt – und sagt dir klar: Kaufen, Überlegen oder Eher nicht. {aiAvailable ? "Kategorie, Farbe und Formalität ergänzt die KI (ca. 0,002 USD)." : ""}
+          </p>
+        )}
         <form
           className="flex flex-col gap-3 sm:flex-row"
           onSubmit={(e) => {

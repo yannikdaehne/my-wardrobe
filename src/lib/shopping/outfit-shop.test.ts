@@ -92,7 +92,7 @@ describe("Hauptprodukt je Teil", () => {
 });
 
 describe("Geprüfte Treffer", () => {
-  it("sortiert Ausverkauftes aus und stellt Bestätigtes nach vorn", () => {
+  it("zeigt nur Bestätigtes (nicht Prüfbares fällt weg) und stellt die gewünschte Größe nach vorn", () => {
     const l = [
       { url: "a", stock: "unknown" as const },
       { url: "b", stock: "sold_out" as const },
@@ -102,8 +102,32 @@ describe("Geprüfte Treffer", () => {
       { url: "f", stock: "gone" as const },
     ];
     const r = rankChecked(l);
-    expect(r.kept.map((x) => x.url)).toEqual(["d", "c", "a"]);
-    expect(r.rejected).toBe(3);
+    expect(r.kept.map((x) => x.url)).toEqual(["d", "c"]);
+    expect(r.rejected).toBe(4);
+    expect(r.unverifiable).toBe(1);
+  });
+
+  it("zeigt denselben Artikel unter anderer Adresse nur einmal", () => {
+    const l = [
+      { url: "https://tom-tailor.de/a", name: "Cord Chino braun", stock: "available" as const },
+      { url: "https://tom-tailor.at/a", name: "Cord  Chino Braun", stock: "available" as const },
+      { url: "https://tom-tailor.de/b", name: "Cord Chino schwarz", stock: "available" as const },
+    ];
+    expect(rankChecked(l, 5).kept.map((x) => x.url)).toEqual(["https://tom-tailor.de/a", "https://tom-tailor.de/b"]);
+  });
+
+  it("verwirft Artikel der falschen Abteilung, Unisex und Unbekanntes bleiben", () => {
+    const l = [
+      { url: "w", stock: "available" as const, gender: "women" as const },
+      { url: "m", stock: "available" as const, gender: "men" as const },
+      { url: "u", stock: "available" as const, gender: "unisex" as const },
+      { url: "n", stock: "available" as const, gender: null },
+    ];
+    const men = rankChecked(l, 5, { department: "men" });
+    expect(men.kept.map((x) => x.url)).toEqual(["m", "u", "n"]);
+    expect(men.wrongDepartment).toBe(1);
+    expect(rankChecked(l, 5, { department: "women" }).kept.map((x) => x.url)).toEqual(["w", "u", "n"]);
+    expect(rankChecked(l, 5, { department: "all" }).kept).toHaveLength(4);
   });
 
   it("verwirft Trend-Schlagwort-Shops und stellt Schlagwort-Angebote nach hinten", () => {
