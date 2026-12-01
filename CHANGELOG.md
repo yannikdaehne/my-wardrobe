@@ -4,6 +4,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [0.15.1] – 2026-12-01 – Veröffentlicht
 - **Live auf Vercel** (Hobby): https://my-wardrobe-hazel.vercel.app – Deploy bei jedem Push auf `main`.
+- **Schneller:** Server-Funktionen laufen in Dublin (`dub1`) neben der Datenbank (`eu-west-1`) statt in den USA.
 - `maxDuration = 300` für den App-Bereich, damit lange KI-Aktionen (Outfit, Model-Bild) nicht abbrechen.
 - Öffentlich geprüft: Anmeldung/Registrierung erreichbar, geschützte Seiten leiten zur Anmeldung, CSP/HSTS aktiv,
   Aufräum-Job ohne Geheimnis gesperrt (401).

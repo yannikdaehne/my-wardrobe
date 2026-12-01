@@ -133,6 +133,10 @@ Vor Änderungen am Code: `npm run check` (TypeScript, Lint, Tests, Build).
 8. **Lesezeichen neu anlegen:** Das Lesezeichen „In My Wardrobe übernehmen“ ist an die Adresse gebunden – auf der
    Vercel-Adresse unter *Kleidungsstück hinzufügen → Lesezeichen einrichten* neu in die Favoritenleiste ziehen.
 
+**Region:** `vercel.json` legt die Server-Funktionen auf `dub1` (Dublin) – direkt neben der Supabase-Datenbank
+(`eu-west-1`, Irland). Ohne diese Angabe laufen sie in den USA (`iad1`), und jede Datenbankabfrage geht über den
+Atlantik (ca. 80–100 ms je Abfrage, spürbar langsame Seiten). Liegt die Datenbank woanders, Region anpassen.
+
 Hinweise: Der Vercel-Gratistarif (Hobby) ist nur für **nicht-kommerzielle** Nutzung gedacht; Cron-Jobs laufen dort
 höchstens einmal täglich (passt). Lange KI-Aktionen (Outfit zusammenstellen ca. 60–90 s, Model-Bild ca. 30 s,
 „Bilder vereinheitlichen“ ca. 1 Minute je 3 Teile) laufen als Server Actions; der App-Bereich setzt dafür
