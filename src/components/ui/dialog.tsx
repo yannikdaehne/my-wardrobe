@@ -16,6 +16,7 @@ export function Dialog({
   children,
   footer,
   variant = "center",
+  size = "md",
   className,
 }: {
   open: boolean;
@@ -25,6 +26,8 @@ export function Dialog({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   variant?: "center" | "sheet";
+  /** Breite des mittigen Dialogs: "md" (Standard) oder "xl" für Auswahl-Raster */
+  size?: "md" | "xl";
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -43,7 +46,10 @@ export function Dialog({
         // Mittig direkt am Bildschirm ausgerichtet (fixed + translate) – unabhängig davon, wie der
         // Browser das <dialog>-Element selbst dimensioniert (Safari weicht hier von Chrome ab).
         variant === "center"
-          ? "fixed top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-md"
+          ? cn(
+              "fixed top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-md",
+              size === "xl" ? "h-[calc(100dvh-2rem)] max-w-4xl" : "max-w-lg",
+            )
           : "h-full rounded-t-xl md:rounded-none",
       )}
     >

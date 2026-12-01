@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { cleanWish, fitToBudget, mainProduct, rankChecked, outfitPlanSchema, outfitPriceRange, type OutfitPlan, type OutfitPieceResult, validatePlan } from "./outfit-shop";
+
+const piece = (type: string, color = "Navy", label = type, maxPrice: number | null = null) => ({ type, label, color, details: "", why: "", searchHint: "", maxPrice });
+const plan = (...pieces: ReturnType<typeof piece>[]): OutfitPlan => ({ title: "Look", idea: "Idee", pieces });
+
+describe("Outfit zum Teil – Prüfung des Plans", () => {
+  it("akzeptiert ein ergänzendes Outfit", () => {
+    expect(validatePlan(plan(piece("chinos", "Sand"), piece("loafers", "Braun"), piece("belts", "Braun")), ["mid_layer"], [])).toBeNull();
+  });
+
+  it("lehnt Teile im Bereich des Ankers und doppelte Bereiche ab", () => {
+    expect(validatePlan(plan(piece("knitwear"), piece("chinos")), ["mid_layer"], [])).toMatch(/ersetzt das gewählte Teil/);
+    expect(validatePlan(plan(piece("chinos"), piece("jeans")), ["mid_layer"], [])).toMatch(/selben Bereich/);
+    // Mehrere Accessoires und „Sonstiges“ sind erlaubt
+    expect(validatePlan(plan(piece("scarves"), piece("beanies"), piece("other"), piece("other")), ["outerwear"], [])).toBeNull();
+  });
+
+  it("Sakko und Mantel zusammen sind erlaubt, zwei Mäntel nicht", () => {
+    expect(validatePlan(plan(piece("sport_coats"), piece("wool_coats"), piece("trousers"), piece("turtlenecks"), piece("chelsea_boots")), [], [])).toBeNull();
+    expect(validatePlan(plan(piece("wool_coats"), piece("trench_coats"), piece("trousers")), ["top"], [])).toMatch(/selben Bereich/);
+    expect(validatePlan(plan(piece("blazers"), piece("trousers")), ["outerwear"], [])).toBeNull();
+  });
+
+  it("mehrere gewählte Teile: deren Bereiche sind belegt", () => {
+    expect(validatePlan(plan(piece("loafers"), piece("belts")), ["top", "bottom"], [])).toBeNull();
+    expect(validatePlan(plan(piece("chinos"), piece("belts")), ["top", "bottom"], [])).toMatch(/ersetzt/);
+  });
+
+  it("Budget: jedes Teil mit Grenze, Summe im Budget", () => {
+    const ok = plan(piece("chinos", "Sand", "Chino", 90), piece("loafers", "Braun", "Loafer", 150));
+    expect(validatePlan(ok, ["top"], [], 250)).toBeNull();
+    expect(validatePlan(ok, ["top"], [], 200)).toMatch(/Budget ist 200/);
+    expect(validatePlan(plan(piece("chinos"), piece("loafers", "Braun", "Loafer", 100)), ["top"], [], 300)).toMatch(/Preisobergrenze/);
+  });
+
+  it("ganz neues Outfit ohne gewählte Teile muss vollständig sein", () => {
+    expect(validatePlan(plan(piece("shirts"), piece("chinos"), piece("loafers")), [], [])).toBeNull();
+    expect(validatePlan(plan(piece("suits"), piece("oxfords")), [], [])).toBeNull();
+    expect(validatePlan(plan(piece("shirts"), piece("chinos")), [], [])).toMatch(/vollständig|Schuhe/);
+  });
+
+  it("lehnt unbeliebte Farben ab", () => {
+    expect(validatePlan(plan(piece("chinos", "Hellgrau"), piece("loafers", "Braun")), ["top"], ["grau"])).toMatch(/unbeliebten Farben/);
+  });
+
+  it("Schema erlaubt nur bekannte Arten und 1–6 Teile", () => {
+    expect(outfitPlanSchema.safeParse(plan(piece("chinos"), piece("loafers"))).success).toBe(true);
+    expect(outfitPlanSchema.safeParse(plan(piece("chinos"))).success).toBe(true);
+    expect(outfitPlanSchema.safeParse(plan()).success).toBe(false);
+    expect(outfitPlanSchema.safeParse(plan(piece("raumanzug"), piece("loafers"))).success).toBe(false);
+  });
+});
+
+describe("Preis des Outfits", () => {
+  const prod = (price: number | null) => ({ name: "x", brand: null, url: `https://a.de/${price}`, retailer: "a", price, currency: "EUR", reason: "", host: "a.de" });
+  const res = (...prices: (number | null)[][]): OutfitPieceResult[] => prices.map((ps) => ({ ...piece("chinos"), products: ps.map(prod) }));
+
+  it("summiert je Teil den günstigsten bekannten Preis", () => {
+    expect(outfitPriceRange(res([80, 60], [120]))).toEqual({ min: 180, complete: true });
+  });
+
+  it("wertet unbekannte Preise nicht als 0", () => {
+    expect(outfitPriceRange(res([50], [null]))).toEqual({ min: 50, complete: false });
+    expect(outfitPriceRange(res([null], []))).toBeNull();
+  });
+});
+
+describe("Preisgrenze je Teil", () => {
+  it("entfernt zu teure Treffer, behält unbekannte Preise hinten", () => {
+    const list = [{ price: null }, { price: 200 }, { price: 95 }, { price: 108 }];
+    expect(fitToBudget(list, 100)).toEqual([{ price: 95 }, { price: 108 }, { price: null }]);
+    expect(fitToBudget(list, null)).toBe(list);
+  });
+});
+
+describe("Beschreibung des Outfits", () => {
+  it("säubert Freitext und kürzt ihn", () => {
+    expect(cleanWish("  Hochzeit im\nSommer <draußen>  ")).toBe("Hochzeit im Sommer draußen");
+    expect(cleanWish("   ")).toBeNull();
+    expect(cleanWish("x".repeat(400))).toHaveLength(300);
+  });
+});
+
+describe("Hauptprodukt je Teil", () => {
+  it("bevorzugt das Produkt im Bild, sonst das erste", () => {
+    const l = [{ url: "a" }, { url: "b" }];
+    expect(mainProduct(l, "b")).toEqual({ url: "b" });
+    expect(mainProduct(l, null)).toEqual({ url: "a" });
+    expect(mainProduct([], "x")).toBeNull();
+  });
+});
+
+describe("Geprüfte Treffer", () => {
+  it("sortiert Ausverkauftes aus und stellt Bestätigtes nach vorn", () => {
+    const l = [
+      { url: "a", stock: "unknown" as const },
+      { url: "b", stock: "sold_out" as const },
+      { url: "c", stock: "available" as const },
+      { url: "d", stock: "size_available" as const },
+      { url: "e", stock: "size_unavailable" as const },
+      { url: "f", stock: "gone" as const },
+    ];
+    const r = rankChecked(l);
+    expect(r.kept.map((x) => x.url)).toEqual(["d", "c", "a"]);
+    expect(r.rejected).toBe(3);
+  });
+
+  it("verwirft Trend-Schlagwort-Shops und stellt Schlagwort-Angebote nach hinten", () => {
+    const l = [
+      { url: "https://wearoldmoney.com/p/1", name: "Sailing Loafer", stock: "size_available" as const },
+      { url: "https://shop-a.de/p/2", name: "Old Money Klassische Loafers", stock: "size_available" as const },
+      { url: "https://zalando.de/p/3", name: "Wildleder-Loafer braun", stock: "size_available" as const },
+    ];
+    const r = rankChecked(l, 5);
+    expect(r.kept.map((x) => x.url)).toEqual(["https://zalando.de/p/3", "https://shop-a.de/p/2"]);
+    expect(r.rejected).toBe(1);
+  });
+});

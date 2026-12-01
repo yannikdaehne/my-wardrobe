@@ -112,7 +112,30 @@ mit Outfit-Vorschlag, Foto und Produktlink, „Aus Feedback lernen“; Kosten im
 | E2E-Tests (Playwright) | ⏳ | braucht Installation von Playwright + Browser (~150 MB) |
 | Veröffentlichung auf Vercel | ⏳ | braucht deinen Vercel-/GitHub-Zugang |
 
+## Erweiterung – Persönliches Stilprofil ✅
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Fragenkatalog `/welcome` (8 Fragen, überspringbar, einmalig; erneut über das Stilprofil) | ✅ | live (Testkonto): Durchklicken, Validierung Geburtsjahr, Speichern, keine Umleitung danach; iPhone-Breite ohne Überlauf |
+| Stilprofil „Über dich“ + „KI-Model“ | ✅ | live: Anzeige der Antworten, Ändern der Kleiderordnung gespeichert |
+| Kaufideen: Arbeitsalltag-Lücken, Formalitätsniveau, Lieblings-/unbeliebte Farben | ✅ | Unit-Tests; live (Lücke „Arbeitsalltag (Business)“ und passende Empfehlung) |
+| Produktsuche mit Profil (`product-search@3`) | ✅ | Unit-Tests; live: „Hose Navy, formell“ → 4 Treffer, 3 Suchen, 0,037 USD; Begründungen nennen Preisniveau, Langlebigkeit und Schnitt für athletischen Körperbau |
+| Generator/Stylist mit Profilzeilen | ✅ | Unit-Tests; KI-Aufruf mit Profil **ausstehend** |
+| Model-Bild nach Profil, Mann/Frau voreingestellt | ✅ | Unit-Tests; live: Model mit Dreitagebart, ca. Mitte 30, kurze braune Haare (vorher glatt rasiert), Kleidung unverändert getreu; 0,034 USD |
+
+## Erweiterung – Shopping-Assistent neu ✅
+
+| Bereich | Stand | Prüfung |
+|---|---|---|
+| Outfit zusammenstellen: 0–4 eigene Teile, freie Beschreibung, Budget → KI-Outfit aus neuen Teilen am Model, darunter Produktlinks; kompakte Seite | ✅ | Unit-Tests; live: „Weihnachtsfeier mit Kollegen …“ ohne eigene Teile → 5 Teile (Tweed-Sakko, Rollkragen, Flanellhose, Chelsea Boots, Einstecktuch), 5 Suchen, 9 belegte Links, Bild passend; ca. 0,19 USD. Erster Lauf scheiterte an zu strenger Prüfung der Meldung (behoben) |
+| Grundgarderobe (Regeln, Jahreszeit, Abgleich, Art am Namen) | ✅ | Unit-Tests; live (3 von 30 im Testkonto) |
+| KI-Anpassung der Grundgarderobe | ✅ | Unit-Tests für Prüfung/Anwendung; KI-Aufruf **ausstehend** (ca. 0,01 USD) |
+| Kauf-Urteil, Schrank-Check | ✅ | Unit-Tests; Schrank-Check live; Urteil im Browser **ausstehend** (braucht Produktlink) |
+| Produktsuche „passend zu“ + gespeicherte Treffer | ✅ | Zwischenspeicher-Abfrage live (keine Kosten); Suche mit Teil **ausstehend** (ca. 0,03 USD) |
+
 ## Bekannte Einschränkungen / Fehler
+- Für Damenmode fehlen Systemkategorien für Kleider, Röcke und Blusen; die Grundgarderobe erkennt sie nur über Namen
+  bzw. eigene Kategorien.
 - Zwischengespeicherte Import-Bilder (`<user>/staging/…`) und vorläufige Model-Bilder (`<user>/generated/…`) werden beim
   Verwerfen bzw. Verlassen der Seite gelöscht; stürzt der Browser ab, bleiben sie liegen (noch keine automatische Bereinigung).
 - Upload-Grenze auf Vercel: 4,5 MB pro Anfrage; Fotos werden vorher im Browser verkleinert.

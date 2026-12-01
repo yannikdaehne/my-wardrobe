@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getPickerItems } from "@/lib/db/outfits";
 import { buildCatalog, limitPerSlot } from "@/lib/outfits/catalog";
 import { type GeneratedOutfit, generatorOutputSchema, missingEssentials, prefilter, validateGenerated } from "@/lib/outfits/generator";
+import { personalProfileLines, toPersonalProfile } from "@/lib/style/personal";
 import { createClient } from "@/lib/supabase/server";
 import { FORMALITY, SEASONS, STYLE_KEYS, STYLES } from "@/lib/wardrobe/vocabulary";
 import { generateStructured } from "./client";
@@ -44,6 +45,7 @@ export async function loadPreferences(toRef: Map<string, string>) {
   const lines: string[] = [];
   if (style) {
     const s = style as Record<string, unknown>;
+    lines.push(...personalProfileLines(toPersonalProfile(s)));
     const list = (k: string) => ((s[k] as string[] | null) ?? []).join(", ");
     const weights = Object.entries((s.style_weights as Record<string, number>) ?? {})
       .filter(([, w]) => w > 0)
@@ -54,6 +56,7 @@ export async function loadPreferences(toRef: Map<string, string>) {
     if (list("disliked_colors")) lines.push(`Unbeliebte Farben (vermeiden): ${list("disliked_colors")}`);
     if (list("preferred_fits")) lines.push(`Bevorzugte Passformen: ${list("preferred_fits")}`);
     if (list("preferred_materials")) lines.push(`Bevorzugte Materialien: ${list("preferred_materials")}`);
+    if (s.fit_notes) lines.push(`Passform-Anforderungen: ${String(s.fit_notes).slice(0, 300)}`);
     if (s.general_notes) lines.push(`Notizen des Nutzers: ${String(s.general_notes).slice(0, 600)}`);
   }
   for (const l of learned ?? []) lines.push(`Gelernt: ${l.statement} (${Number(l.weight) >= 0 ? "Vorliebe" : "Abneigung"})`);

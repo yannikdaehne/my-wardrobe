@@ -41,6 +41,10 @@ const RATE_LIMITS = {
 /** Strengere Grenzen für einzelne, teurere Funktionen */
 const FEATURE_LIMITS: Partial<Record<AiFeature, { perMinute: number; perDay: number }>> = {
   product_search: { perMinute: 4, perDay: 40 },
+  capsule_tuning: { perMinute: 3, perDay: 10 },
+  outfit_shopping: { perMinute: 3, perDay: 20 },
+  outfit_shopping_search: { perMinute: 3, perDay: 20 },
+  piece_search: { perMinute: 4, perDay: 30 },
 };
 
 async function assertRateLimit(feature: AiFeature) {
@@ -219,6 +223,7 @@ export async function generateStructured<S extends z.ZodType>(req: StructuredReq
     });
 
     if (!problem && parsed != null) return parsed;
+    console.warn(`[ai] ${req.feature}: Antwort verworfen (${problem}) – ${attempt === 0 ? "zweiter Versuch" : "aufgegeben"}`);
 
     // Kontrollierte Neugenerierung mit Hinweis auf den Fehler
     // (neue, eigenständige Anfrage statt Verlauf zu bearbeiten)

@@ -11,12 +11,15 @@ import type { ItemStatus, OutfitCard } from "./types";
 export function slotLookup(tree: CategoryNode[]) {
   const slots = new Map<string, string | null>();
   const labels = new Map<string, string>();
+  const slugs = new Map<string, string>();
   for (const p of tree) {
     slots.set(p.id, p.default_slot);
     labels.set(p.id, p.name);
+    slugs.set(p.id, p.slug);
     for (const c of p.children) {
       slots.set(c.id, c.default_slot ?? p.default_slot);
       labels.set(c.id, `${p.name} › ${c.name}`);
+      slugs.set(c.id, c.slug);
     }
   }
   return {
@@ -24,6 +27,9 @@ export function slotLookup(tree: CategoryNode[]) {
       resolveSlot(subcategoryId ? slots.get(subcategoryId) : null, categoryId ? slots.get(categoryId) : null),
     label: (categoryId: string | null, subcategoryId: string | null) =>
       (subcategoryId && labels.get(subcategoryId)) || (categoryId && labels.get(categoryId)) || null,
+    /** Art des Teils als Slug (Unterkategorie, sonst Hauptkategorie), z. B. „chinos“ */
+    slug: (categoryId: string | null, subcategoryId: string | null) =>
+      (subcategoryId && slugs.get(subcategoryId)) || (categoryId && slugs.get(categoryId)) || null,
   };
 }
 
@@ -33,6 +39,8 @@ export function slotLookup(tree: CategoryNode[]) {
 
 export type PickerItem = CatalogItem & {
   status: ItemStatus;
+  /** Slug der Unter- bzw. Hauptkategorie (für die Grundgarderobe) */
+  typeSlug: string | null;
   imageUrl: string | null;
   category_id: string | null;
 };
@@ -41,7 +49,7 @@ const PICKER_COLUMNS = `id, name, brand, category_id, subcategory_id, primary_co
   materials, fit, styles, formality, occasions, seasons, temp_min_c, temp_max_c, is_favorite, wear_count, last_worn_on,
   status, clothing_images(${IMAGE_COLUMNS})`;
 
-type PickerRow = Omit<PickerItem, "slot" | "categoryLabel" | "imageUrl"> & {
+type PickerRow = Omit<PickerItem, "slot" | "categoryLabel" | "imageUrl" | "typeSlug"> & {
   subcategory_id: string | null;
   clothing_images: ImageRow[];
 };
@@ -67,6 +75,7 @@ export async function getPickerItems(options: { onlyIds?: string[]; withImages?:
       seasons: r.seasons ?? [],
       slot: lookup.slot(r.category_id, subcategory_id),
       categoryLabel: lookup.label(r.category_id, subcategory_id),
+      typeSlug: lookup.slug(r.category_id, subcategory_id),
       imageUrl: thumbs[i] ? (signed.get(thumbs[i]!) ?? null) : null,
     };
   });

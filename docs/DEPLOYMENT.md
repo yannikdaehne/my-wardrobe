@@ -134,8 +134,12 @@ Vor Änderungen am Code: `npm run check` (TypeScript, Lint, Tests, Build).
    Vercel-Adresse unter *Kleidungsstück hinzufügen → Lesezeichen einrichten* neu in die Favoritenleiste ziehen.
 
 Hinweise: Der Vercel-Gratistarif (Hobby) ist nur für **nicht-kommerzielle** Nutzung gedacht; Cron-Jobs laufen dort
-höchstens einmal täglich (passt). Lange KI-Aktionen (z. B. „Bilder vereinheitlichen“, ca. 1 Minute je 3 Teile) hängen
-von den Laufzeitgrenzen des Tarifs ab – bei Abbrüchen in kleineren Etappen ausführen. Für eine kommerzielle Nutzung
+höchstens einmal täglich (passt). Lange KI-Aktionen (Outfit zusammenstellen ca. 60–90 s, Model-Bild ca. 30 s,
+„Bilder vereinheitlichen“ ca. 1 Minute je 3 Teile) laufen als Server Actions; der App-Bereich setzt dafür
+`maxDuration = 300` (`src/app/(app)/layout.tsx`) – das Maximum im Hobby-Tarif mit **Fluid Compute** (in Vercel unter
+*Settings → Functions* aktiviert lassen, Standard bei neuen Projekten).
+**Umgebungsvariablen schnell übernehmen:** `.env.vercel` (lokal, nicht eingecheckt) enthält alle Werte für Produktion
+inkl. neu erzeugtem `CRON_SECRET`; in Vercel unter *Environment Variables* den Inhalt einfügen („Paste .env“). Für eine kommerzielle Nutzung
 wären Vercel Pro, ein bezahlter Open-Meteo-Tarif und eine rechtliche Prüfung nötig (siehe Geschäftsmodell-Notizen).
 
 ## 8. Auf dem Laptop aufrufen

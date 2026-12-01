@@ -42,6 +42,12 @@ export async function GET(request: NextRequest) {
       const path = `${u.name}/generated/${f.name}`;
       if (isExpiredTemp(path, f.created_at, now)) toDelete.push(path);
     }
+    // Model-Bilder von „Outfit zu einem Teil“
+    const { data: shopping } = await storage.list(`${u.name}/shopping`, { limit: 1000 });
+    for (const f of shopping ?? []) {
+      const path = `${u.name}/shopping/${f.name}`;
+      if (isExpiredTemp(path, f.created_at, now)) toDelete.push(path);
+    }
     // Zwischenablage des Imports: je Ordner die Dateien prüfen
     const { data: staging } = await storage.list(`${u.name}/staging`, { limit: 1000 });
     for (const dir of staging ?? []) {

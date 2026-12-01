@@ -5,7 +5,7 @@
 Persönliche Kleiderschrank-App mit KI-Stylist. Desktop-Website + iPhone-PWA aus **einer** Next.js-Codebasis,
 Supabase als Backend, Claude API für KI-Funktionen. Standardsprache der Oberfläche: **Deutsch**.
 
-**Aktueller Stand:** Phase 1–3 umgesetzt; Phase 1–4 umgesetzt und live getestet; Phase 5 (Wetter, Outfit des Tages, Kalender, Reisen & Packlisten, Statistiken, Wäsche) umgesetzt und live getestet; optionale Preisbeobachtung offen. Phase 6: CSP, Aufräum-Job, Mobil-Prüfung, Sicherheits-Durchsicht erledigt → offen: E2E-Tests (Playwright), Veröffentlichung auf Vercel.
+**Aktueller Stand:** Phase 1–3 umgesetzt; Phase 1–4 umgesetzt und live getestet; Phase 5 (Wetter, Outfit des Tages, Kalender, Reisen & Packlisten, Statistiken, Wäsche) umgesetzt und live getestet; optionale Preisbeobachtung offen. Phase 6: CSP, Aufräum-Job, Mobil-Prüfung, Sicherheits-Durchsicht erledigt → offen: E2E-Tests (Playwright), Veröffentlichung auf Vercel. Persönliches Stilprofil mit Fragenkatalog (`/welcome`) und neuer Shopping-Assistent (Outfit zu einem Teil mit Produktlinks, Grundgarderobe, Kauf-Urteil) umgesetzt.
 Details und offene Punkte: [docs/ROADMAP.md](docs/ROADMAP.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md)
 
 ## Dokumentation

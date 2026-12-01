@@ -45,17 +45,40 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }
 
-/** Temperaturbereich eines Outfits: Angabe am Outfit, sonst Schnittmenge der Teile (nur bekannte Werte). */
+/** Teile am Oberkörper, die übereinander getragen werden (Lagen). */
+const UPPER: Slot[] = ["top", "mid_layer", "outerwear", "one_piece"];
+/** Ab dieser Untergrenze gilt ein Teil als Sommerteil (Shorts, Sandalen) – das begrenzt auch mit Mantel. */
+const SUMMER_MIN = 15;
+
+/**
+ * Temperaturbereich eines Outfits: Angabe am Outfit, sonst aus den Teilen (nur bekannte Werte).
+ * Kälte: Lagen werden übereinander getragen – maßgeblich ist das wärmste Teil am Oberkörper
+ * (ein Mantel bis −10 °C macht Hemd und Pullover darunter wintertauglich). Hosen, Schuhe und
+ * Accessoires begrenzen nur, wenn sie ausgesprochene Sommerteile sind.
+ * Wärme: das am wenigsten luftige Teil begrenzt (Schnittmenge der Obergrenzen).
+ */
 export function outfitTempRange(o: PlanOutfit, items: Map<string, PlanItem>): { min: number | null; max: number | null } {
   if (o.temp_min_c != null || o.temp_max_c != null) return { min: o.temp_min_c, max: o.temp_max_c };
   const parts = o.itemIds.map((id) => items.get(id)).filter((i): i is PlanItem => Boolean(i));
-  const mins = parts.map((p) => p.temp_min_c).filter((v): v is number => v != null);
-  const maxs = parts.map((p) => p.temp_max_c).filter((v): v is number => v != null);
+  const known = (l: PlanItem[], k: "temp_min_c" | "temp_max_c") => l.map((p) => p[k]).filter((v): v is number => v != null);
+  const upperMins = known(parts.filter((p) => UPPER.includes(p.slot)), "temp_min_c");
+  const summerMins = known(parts.filter((p) => !UPPER.includes(p.slot)), "temp_min_c").filter((v) => v >= SUMMER_MIN);
+  const mins = [...(upperMins.length ? [Math.min(...upperMins)] : []), ...summerMins];
+  const maxs = known(parts, "temp_max_c");
   return { min: mins.length ? Math.max(...mins) : null, max: maxs.length ? Math.min(...maxs) : null };
 }
 
-/** Bewertet ein Outfit für einen Tag; null = heute nicht tragbar (Teil nicht verfügbar, viel zu warm/kalt). */
-export function scoreOutfit(o: PlanOutfit, items: Map<string, PlanItem>, day: DayContext, recentlyPlanned: Set<string> = new Set()): Suggestion | null {
+/**
+ * Bewertet ein Outfit für einen Tag; null = heute nicht tragbar (Teil nicht verfügbar, viel zu warm/kalt).
+ * `relaxed`: Temperatur schließt nicht aus, sondern kostet nur Punkte (Rückfall, wenn sonst nichts passt).
+ */
+export function scoreOutfit(
+  o: PlanOutfit,
+  items: Map<string, PlanItem>,
+  day: DayContext,
+  recentlyPlanned: Set<string> = new Set(),
+  relaxed = false,
+): Suggestion | null {
   const parts = o.itemIds.map((id) => items.get(id));
   if (!parts.length || parts.some((p) => !p)) return null;
   const unavailable = parts.filter((p) => p!.status !== "available");
@@ -70,10 +93,12 @@ export function scoreOutfit(o: PlanOutfit, items: Map<string, PlanItem>, day: Da
     const t = day.temperature;
     const below = r.min != null && t < r.min ? r.min - t : 0;
     const above = r.max != null && t > r.max ? t - r.max : 0;
-    if (below > 4 || above > 4) return null;
+    if (!relaxed && (below > 4 || above > 4)) return null;
     if (below || above) {
       score -= 8 * (below + above);
-      warnings.push(below ? `Eher zu kühl für ${t} °C` : `Eher zu warm für ${t} °C`);
+      if (below > 4) warnings.push(`Für ${t} °C eigentlich zu kühl – eine warme Jacke oder einen Mantel ergänzen`);
+      else if (above > 4) warnings.push(`Für ${t} °C eigentlich zu warm – eine Lage weglassen`);
+      else warnings.push(below ? `Eher zu kühl für ${t} °C` : `Eher zu warm für ${t} °C`);
     } else if (r.min != null || r.max != null) {
       score += 15;
       reasons.push(`Passt zu ${t} °C`);
@@ -121,12 +146,16 @@ export function scoreOutfit(o: PlanOutfit, items: Map<string, PlanItem>, day: Da
 }
 
 /** Beste Vorschläge für einen Tag (absteigend), höchstens `limit`. Bei Gleichstand stabil nach ID. */
-export function suggestForDay(outfits: PlanOutfit[], items: Map<string, PlanItem>, day: DayContext, opts: { limit?: number; avoid?: Set<string> } = {}): Suggestion[] {
-  return outfits
-    .map((o) => scoreOutfit(o, items, day, opts.avoid))
-    .filter((s): s is Suggestion => s != null)
-    .sort((a, b) => b.score - a.score || a.outfitId.localeCompare(b.outfitId))
-    .slice(0, opts.limit ?? 3);
+export function suggestForDay(outfits: PlanOutfit[], items: Map<string, PlanItem>, day: DayContext, opts: { limit?: number; avoid?: Set<string>; fallback?: boolean } = {}): Suggestion[] {
+  const rank = (relaxed: boolean) =>
+    outfits
+      .map((o) => scoreOutfit(o, items, day, opts.avoid, relaxed))
+      .filter((s): s is Suggestion => s != null)
+      .sort((a, b) => b.score - a.score || a.outfitId.localeCompare(b.outfitId))
+      .slice(0, opts.limit ?? 3);
+  const strict = rank(false);
+  // Passt bei diesem Wetter nichts, trotzdem das Bestmögliche zeigen – mit deutlichem Hinweis
+  return strict.length || day.temperature == null || opts.fallback === false ? strict : rank(true);
 }
 
 /**
@@ -136,7 +165,7 @@ export function suggestForDay(outfits: PlanOutfit[], items: Map<string, PlanItem
 export function planDays(outfits: PlanOutfit[], items: Map<string, PlanItem>, days: DayContext[], alreadyPlanned: Set<string> = new Set()): { date: string; suggestion: Suggestion | null }[] {
   const used = new Set(alreadyPlanned);
   return days.map((day) => {
-    const [best] = suggestForDay(outfits, items, day, { limit: 1, avoid: used });
+    const [best] = suggestForDay(outfits, items, day, { limit: 1, avoid: used, fallback: false });
     if (best) used.add(best.outfitId);
     return { date: day.date, suggestion: best ?? null };
   });

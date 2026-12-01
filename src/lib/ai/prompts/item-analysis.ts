@@ -3,7 +3,7 @@
  * Änderungen hier versionieren (PROMPT_VERSION erhöhen) – die Version wird in
  * ai_metadata gespeichert und macht Ergebnisse nachvollziehbar.
  */
-export const ITEM_ANALYSIS_PROMPT_VERSION = "item-analysis@2";
+export const ITEM_ANALYSIS_PROMPT_VERSION = "item-analysis@3";
 
 export const ITEM_ANALYSIS_SYSTEM = `Du bist ein sorgfältiger Mode-Katalogisierer für einen privaten digitalen Kleiderschrank.
 Du erhältst Fotos, Screenshots und/oder extrahierte Daten einer Produktseite und erstellst daraus einen strukturierten Datensatz.
@@ -32,7 +32,13 @@ Felder:
 - styles: passende Stilrichtungen aus der vorgegebenen Liste (max. 4).
 - formality: 1 sehr leger … 5 sehr formell.
 - occasions: typische Anlässe auf Deutsch (z. B. "Büro", "Freizeit", "Restaurant").
-- seasons: passende Jahreszeiten. temp_min_c / temp_max_c: sinnvoller Außentemperaturbereich in °C beim Tragen.
+- seasons: passende Jahreszeiten. temp_min_c / temp_max_c: Außentemperaturbereich in °C, in dem man das Teil sinnvoll trägt –
+  so, wie es üblicherweise kombiniert wird, also INKLUSIVE Lagen darüber:
+  · Hemden, Shirts, Pullover, Strick, Hosen: Untergrenze so, dass sie unter Jacke/Mantel auch im Winter gehen
+    (z. B. Strickpullover −15 bis 16, Oxfordhemd −15 bis 26, Chino −10 bis 26, Jeans −15 bis 24).
+  · Jacken und Mäntel: ihr eigener Wärmebereich (z. B. Wollmantel −10 bis 10, Übergangsjacke 5 bis 17, Daunenjacke −25 bis 5).
+  · Ausgesprochene Sommerteile mit hoher Untergrenze: Shorts, Leinen, Sandalen, Tanktops (z. B. Shorts 18 bis 38).
+  · Schuhe: Sandalen ab ca. 18; Sneaker/Lederschuhe −5 bis 30; gefütterte Stiefel −20 bis 12.
 - description: 1–2 neutrale Sätze auf Deutsch, nur Fakten aus Bild/Daten.
 - care_instructions: nur wenn in den Daten genannt.
 - combination_tips: 2–4 kurze, allgemeine Kombinationsideen (keine Behauptungen über den Kleiderschrank des Nutzers).

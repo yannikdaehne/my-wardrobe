@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { AnalysisView } from "@/lib/db/shopping";
 import { COLORS, FORMALITY } from "@/lib/wardrobe/vocabulary";
 import { cn } from "@/lib/utils";
-import { RecommendationList } from "./recommendation-list";
 
 const SEVERITY: Record<string, { label: string; dot: string }> = {
   high: { label: "Wichtig", dot: "bg-danger" },
@@ -10,8 +9,8 @@ const SEVERITY: Record<string, { label: string; dot: string }> = {
   low: { label: "Hinweis", dot: "bg-line-strong" },
 };
 
-/** Kleiderschrank-Analyse: Kennzahlen, Lücken, Überschneidungen und berechnete Kaufempfehlungen. */
-export function WardrobeAnalysis({ view, hasDismissed, aiAvailable }: { view: AnalysisView; hasDismissed: boolean; aiAvailable: boolean }) {
+/** Schrank-Check: Kennzahlen, die wichtigsten Hinweise, fehlende Angaben und Überschneidungen. */
+export function WardrobeAnalysis({ view }: { view: AnalysisView }) {
   const a = view.analysis;
   if (a.total === 0) {
     return (
@@ -95,11 +94,11 @@ export function WardrobeAnalysis({ view, hasDismissed, aiAvailable }: { view: An
       <div className="grid gap-10 lg:grid-cols-2">
         <section>
           <h3 className="mb-4 font-display text-xl text-ink">Lücken</h3>
-          {a.gaps.length === 0 ? (
+          {view.gaps.length === 0 ? (
             <p className="text-sm text-muted">Keine auffälligen Lücken – die Grundbereiche sind besetzt.</p>
           ) : (
             <ul className="space-y-2.5">
-              {a.gaps.map((g) => (
+              {view.gaps.map((g) => (
                 <li key={g.key} className="flex items-start gap-3 text-sm text-ink-soft">
                   <span aria-hidden className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", SEVERITY[g.severity].dot)} />
                   <span>
@@ -142,13 +141,20 @@ export function WardrobeAnalysis({ view, hasDismissed, aiAvailable }: { view: An
         </section>
       </div>
 
-      <section>
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-          <h3 className="font-display text-xl text-ink">Sinnvolle Ergänzungen</h3>
-          <p className="text-xs text-muted">Sortiert nach neu möglichen Outfits; Dopplungen werden abgewertet.</p>
-        </div>
-        <RecommendationList recommendations={view.recommendations} pieces={view.pieces} hasDismissed={hasDismissed} aiAvailable={aiAvailable} />
-      </section>
+{(() => {
+        const q = view.quality;
+        const missing = [
+          q.noFormality ? `${q.noFormality} ohne Formalität` : null,
+          q.noSeason ? `${q.noSeason} ohne Jahreszeit` : null,
+          q.noColor ? `${q.noColor} ohne Farbe` : null,
+        ].filter(Boolean);
+        return missing.length ? (
+          <p className="rounded-sm bg-sand/15 px-4 py-3 text-sm text-ink-soft">
+            Genauer wird es mit vollständigen Angaben: {missing.join(", ")} (von {q.total} Teilen). Ergänzen kannst du sie in der{" "}
+            <Link href="/wardrobe" className="underline underline-offset-4 hover:text-ink">Detailansicht der Teile</Link> unter „Bearbeiten“.
+          </p>
+        ) : null;
+      })()}
     </div>
   );
 }

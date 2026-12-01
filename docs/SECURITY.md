@@ -73,6 +73,8 @@ Status-Legende: ✅ umgesetzt & geprüft · 🟡 umgesetzt, Prüfung gegen echte
 ## Datenschutz
 - ✅ Datenexport (JSON) – `GET /api/export`
 - 🟡 Account-Löschung inkl. aller Bilder – `DELETE /api/account` (Bestätigung „LÖSCHEN“)
+- ✅ Persönliches Profil (Fragenkatalog) komplett freiwillig und im Stilprofil änderbar; an KI-Dienste geht nur die
+  Altersgruppe (Jahrzehnt), nie das Geburtsjahr; Aussehen (Hautton, Haare, Bart) nur beim Erzeugen eines Model-Bilds an Google
 - ✅ Standort nur nach ausdrücklicher Freigabe (`use_device_location`, Standard aus)
 - ✅ Service Worker cacht keine API-/Auth-Antworten; privater Seiten-Cache wird beim Abmelden geleert
 - Empfehlung: Supabase-Projekt in EU-Region (Frankfurt)

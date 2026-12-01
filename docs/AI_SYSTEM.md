@@ -38,7 +38,8 @@ KI-Stylist (`stylist.ts`). Alle Prompts liegen versioniert in `src/lib/ai/prompt
 - Kosten pro Bild (`imagePricing` in `pricing.ts`) zählen zum selben Monatslimit; Protokoll mit `provider = google`.
 - Kennzeichnung in der Oberfläche als „KI-generierte Visualisierung“; Google versieht Bilder mit einem SynthID-Wasserzeichen.
   Ändert sich das Outfit, wird das Bild als veraltet markiert. Datenschutz: Die Produktbilder werden an Google übermittelt,
-  keine Fotos des Nutzers. Neutrales Model (Mann/Frau wählbar, Körpergröße aus dem Stilprofil).
+  keine Fotos des Nutzers. Model laut Stilprofil (`modelAppearanceText` in `src/lib/style/personal.ts`): Altersgruppe,
+  Größe, Körperbau, Hautton, Haare, Bart – stets ein erfundener, nicht identifizierbarer Mensch; Mann/Frau aus der Mode-Abteilung voreingestellt.
 - Antwortformat wird tolerant ausgewertet (`gemini-response.ts`, unit-getestet), da Google das Format mehrfach geändert hat.
 - Im Outfit-Generator optional automatisch pro Vorschlag („Direkt am Model zeigen“): Bilder ungespeicherter Vorschläge
   vorläufig unter `<user>/generated/`, beim Speichern per `storage.move` ins Outfit übernommen, sonst beim Neu-Generieren
@@ -148,6 +149,32 @@ vorhandenen Outfits sie passen). Rang = Outfits ÷ (1 + vorhandene Teile gleiche
 Bereich. Fehlt ein Grundbereich ganz (keine Schuhe usw.), wird er ohne Zahl genannt. Ausgeblendete und auf die
 Wunschliste übernommene Empfehlungen werden in `shopping_recommendations` gespeichert und nicht erneut gezeigt.
 
+## Outfit zusammenstellen (`outfit_shopping`, `outfit_shopping_search`)
+0–4 eigene Teile (0 = ganz neues, vollständiges Outfit), optionale freie Beschreibung `<wunsch>` (gesäubert, max. 300 Zeichen; hat bei Widerspruch Vorrang vor dem Stilprofil, ändert aber keine festen Regeln), optional Budget (EUR für alle neuen Teile; je Teil `maxPrice`, Summe geprüft). Schritte (Prompt `outfit-shop@4`, `src/lib/ai/outfit-shop.ts`):
+1. **Planen** – Opus, strukturierte Ausgabe (`outfitPlanSchema`): 2–5 neue Teile mit Art (nur bekannte Arten oder
+   „other“), Farbe, Details, Begründung und Suchbegriffen. Eingaben: das gewählte Teil (aus der DB), Jahreszeit,
+   Beschreibung, Stilprofil, Liste des Besitzes (damit nichts Vorhandenes vorgeschlagen wird). Fachliche Prüfung
+   (`validatePlan`): kein Teil im Bereich des gewählten Teils, keine doppelten Bereiche (außer Accessoires), keine
+   unbeliebten Farben; sonst ein kontrollierter zweiter Versuch.
+2. **Suchen** – Haiku + Websuche (höchstens 8 Suchen, Tool `report_outfit`). Übernommen werden nur Links, die in den
+   Suchergebnissen vorkamen (`matchSearchUrl`), höchstens 3 je Teil; Preise nur laut Suchergebnis.
+3. **Bild** – `outfit_visualization` (Gemini): eigenes Teil mit Foto, neue Teile mit dem Produktfoto des ersten
+   abrufbaren Treffers (SSRF-geschützt geladen, nur als Vorlage, nicht gespeichert), sonst nach Beschreibung. Alle
+   Angaben stammen aus dem gespeicherten Ergebnis, nicht vom Client. Ablage `<user>/shopping/outfit-<uuid>.jpg`.
+**Prüfung der Treffer** (ohne KI, `src/lib/shopping/stock.ts`, `verify-products.ts`): jede Produktseite wird abgerufen
+(SSRF-geschützt, 6 parallel); JSON-LD (Product/ProductGroup/Offer, auch AggregateOffer, @graph, hasVariant) bzw. das
+Shopify-Produkt-JSON liefern Lieferbarkeit je Größe. Verworfen: ausverkauft, 404/410, Weiterleitung auf Nicht-Produktseite,
+Größe aus dem Stilprofil nicht lieferbar. Nicht prüfbar (Bot-Schutz): angezeigt, aber gekennzeichnet und hinten.
+Kosten ca. 0,15 USD gesamt; Ratenlimit je 3/Minute, 20/Tag. Ergebnis 7 Tage in `analysis_cache` (`outfit_shopping`), Schlüssel
+aus Teil, Anlass, Jahreszeit und Profil.
+
+## Grundgarderobe anpassen (`capsule_tuning`)
+Optional: Claude Haiku passt die Regel-Liste (`src/lib/shopping/capsule.ts`) an das Profil an – streichen, Mengen
+ändern, bis zu 8 Arten ergänzen, jeweils mit kurzem Grund (`src/lib/ai/capsule.ts`, Prompt `capsule@1`). Geprüft:
+nur bekannte Schlüssel und System-Arten, keine unbeliebten Farben. Gespeichert in `analysis_cache` (feature
+`capsule_tuning`) mit Fingerabdruck der Eingaben; ändert sich das Profil, gilt sie als veraltet. Ob etwas im Schrank
+vorhanden ist, rechnet immer die App. Ratenlimit 3/min, 10/Tag.
+
 ## Produktsuche (Phase 4)
 Vom Nutzer freigegeben (2026-11-28): **Claude-Websuche** (`web_search_20250305`, Server-Tool) mit Claude Haiku 5.5,
 `src/lib/ai/product-search.ts`. Ablauf: Anfrage wird serverseitig aus geprüften Feldern gebaut (Kategorie, Farbe,
@@ -156,7 +183,9 @@ das strikte Tool `report_products` → **nur Links, die in den `web_search_tool_
 übernommen (Host ohne www + Pfad; es gilt die URL aus dem Suchergebnis), Rest wird verworfen und gezählt. Preise sind
 „laut Suche“ und ungeprüft; „Prüfen“ öffnet die Kaufberatung, die die Produktseite selbst importiert. Kosten: 0,01 USD
 je Suche (`WEB_SEARCH_USD_PER_REQUEST`) + Tokens, gemessen 0,02–0,04 USD je Suchvorgang; eigenes Ratenlimit 4/min,
-40/Tag. Die Websuche muss in der Claude Console für die Organisation erlaubt sein (sonst verständliche Fehlermeldung).
+40/Tag. Seit `product-search@3` geht ein getrennter `<profil>`-Block mit (`shoppingContext`: Altersgruppe, Körperbau,
+Passform, Größen, Arbeitsalltag, Hobbys, Preisniveau, Kaufkriterien, Marken/Shops, unbeliebte Farben); die Abteilung
+(Herren/Damen) steht in der Anfrage. Die Websuche muss in der Claude Console für die Organisation erlaubt sein (sonst verständliche Fehlermeldung).
 
 ## Kostenschätzung (grob, typische Nutzung)
 | Vorgang | Modell | ca. Kosten |

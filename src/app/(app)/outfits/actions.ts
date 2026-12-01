@@ -311,13 +311,20 @@ export async function submitOutfitFeedback(input: FeedbackInput): Promise<Action
 // Outfit am KI-Model (Google Gemini, kostenpflichtig pro Bild)
 // ---------------------------------------------------------------------------
 
-export async function visualizeOutfitAction(id: string, modelType: string): Promise<ActionResult> {
+/** Model (Mann/Frau) kommt immer aus dem Stilprofil (Mode-Abteilung), nie vom Client. */
+export async function visualizeOutfitAction(id: string): Promise<ActionResult> {
   await requireUser();
-  const mt = z.enum(["male", "female"]).safeParse(modelType);
-  if (!uuid.safeParse(id).success || !mt.success) return { ok: false, error: "Ungültige Anfrage." };
-  const [{ visualizeOutfit }, { AiError }] = await Promise.all([import("@/lib/ai/outfit-visualization"), import("@/lib/ai/errors")]);
+  if (!uuid.safeParse(id).success) return { ok: false, error: "Ungültige Anfrage." };
+  const [{ visualizeOutfit }, { AiError }, { getDefaultModelType }, { MODEL_TYPE_MISSING }] = await Promise.all([
+    import("@/lib/ai/outfit-visualization"),
+    import("@/lib/ai/errors"),
+    import("@/lib/db/style"),
+    import("@/lib/style/personal"),
+  ]);
+  const modelType = await getDefaultModelType();
+  if (!modelType) return { ok: false, error: MODEL_TYPE_MISSING };
   try {
-    await visualizeOutfit(id, mt.data);
+    await visualizeOutfit(id, modelType);
   } catch (err) {
     if (err instanceof AiError) return { ok: false, error: err.message };
     console.error("[outfit-visualization]", err);
@@ -344,13 +351,20 @@ export async function deleteVisualization(id: string): Promise<ActionResult> {
 }
 
 /** Übernimmt das vorläufige Model-Bild eines Generator-Vorschlags in das gespeicherte Outfit. */
-export async function attachSuggestionVisualization(outfitId: string, path: string, modelType: string): Promise<ActionResult> {
+export async function attachSuggestionVisualization(outfitId: string, path: string): Promise<ActionResult> {
   const user = await requireUser();
-  const mt = z.enum(["male", "female"]).safeParse(modelType);
-  if (!uuid.safeParse(outfitId).success || !mt.success || typeof path !== "string" || path.length > 300) return { ok: false, error: "Ungültige Anfrage." };
-  const [{ attachVisualization }, { modelForFeature }] = await Promise.all([import("@/lib/ai/outfit-visualization"), import("@/lib/ai/models")]);
+  if (!uuid.safeParse(outfitId).success || typeof path !== "string" || path.length > 300) return { ok: false, error: "Ungültige Anfrage." };
+  const [{ attachVisualization }, { modelForFeature }, { getDefaultModelType }, { MODEL_TYPE_MISSING }] = await Promise.all([
+    import("@/lib/ai/outfit-visualization"),
+    import("@/lib/ai/models"),
+    import("@/lib/db/style"),
+    import("@/lib/style/personal"),
+  ]);
+  // Das Bild wurde mit dem Model aus dem Stilprofil erzeugt
+  const modelType = await getDefaultModelType();
+  if (!modelType) return { ok: false, error: MODEL_TYPE_MISSING };
   try {
-    await attachVisualization(user.id, outfitId, path, mt.data, modelForFeature("outfit_visualization"));
+    await attachVisualization(user.id, outfitId, path, modelType, modelForFeature("outfit_visualization"));
   } catch (err) {
     console.error("[outfit/attach-visualization]", err);
     return { ok: false, error: "Das Model-Bild konnte nicht übernommen werden." };

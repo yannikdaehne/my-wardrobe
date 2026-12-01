@@ -6,21 +6,23 @@ import { RefreshCw, Sparkles, Trash2, UserRound } from "lucide-react";
 import { deleteVisualization, visualizeOutfitAction } from "@/app/(app)/outfits/actions";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/input";
-import { MODEL_TYPES, type ModelType } from "@/lib/outfits/visualization";
+import { ZoomableImage } from "@/components/ui/image-lightbox";
+import Link from "next/link";
+import type { ModelType } from "@/lib/outfits/visualization";
 
 /** „Outfit am KI-Model“: erzeugt per Google Gemini ein Foto eines KI-Models, das das ganze Outfit trägt. */
 export function OutfitModelView({
-  outfitId, imageUrl, current, savedModelType, configured, costUsd,
+  outfitId, imageUrl, current, defaultModelType = null, configured, costUsd,
 }: {
   outfitId: string;
   imageUrl: string | null;
   current: boolean;
-  savedModelType: ModelType | null;
+  /** aus dem Stilprofil (Mode-Abteilung) – bestimmt das Model; ohne Angabe nur ein Hinweis */
+  defaultModelType?: ModelType | null;
   configured: boolean;
   costUsd: number;
 }) {
   const router = useRouter();
-  const [modelType, setModelType] = useState<ModelType>(savedModelType ?? "male");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -29,29 +31,12 @@ export function OutfitModelView({
   function generate() {
     setError(null);
     start(async () => {
-      const r = await visualizeOutfitAction(outfitId, modelType);
+      const r = await visualizeOutfitAction(outfitId);
       if (!r.ok) setError(r.error);
       else router.refresh();
     });
   }
 
-  const typePicker = (
-    <div role="radiogroup" aria-label="Model" className="flex rounded-full border border-line p-0.5">
-      {(Object.entries(MODEL_TYPES) as [ModelType, string][]).map(([k, label]) => (
-        <button
-          key={k}
-          type="button"
-          role="radio"
-          aria-checked={modelType === k}
-          onClick={() => setModelType(k)}
-          disabled={pending}
-          className={`h-7 rounded-full px-3 text-xs transition-colors ${modelType === k ? "bg-ink text-on-ink" : "text-ink-soft hover:text-ink"}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
 
   if (!configured && !imageUrl) {
     return (
@@ -67,14 +52,17 @@ export function OutfitModelView({
     <section aria-labelledby="model-h" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="model-h" className="eyebrow">Am Model</h2>
-        {configured && typePicker}
+        {configured && !defaultModelType && (
+          <Link href="/style-profile" className="text-xs text-muted underline underline-offset-4 hover:text-ink">
+            Herren-/Damenmode im Stilprofil wählen
+          </Link>
+        )}
       </div>
 
       {imageUrl ? (
         <figure className="space-y-2">
           <div className="relative overflow-hidden rounded-(--radius-card) border border-line bg-sunken">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={imageUrl} alt="KI-generiertes Model trägt dieses Outfit" className={`aspect-[3/4] w-full object-cover ${pending ? "opacity-40" : ""}`} />
+            <ZoomableImage src={imageUrl} alt="KI-generiertes Model trägt dieses Outfit" imgClassName={`aspect-[3/4] w-full object-cover ${pending ? "opacity-40" : ""}`} />
             {pending && <p className="absolute inset-0 flex items-center justify-center text-sm text-ink">Neues Bild wird erzeugt …</p>}
           </div>
           <figcaption className="text-xs text-muted">

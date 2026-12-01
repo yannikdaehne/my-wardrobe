@@ -67,3 +67,25 @@ describe("recommendAdditions", () => {
     expect(recommendAdditions(noShoes, { dismissed: new Set([first.key]) }).some((r) => r.key === first.key)).toBe(false);
   });
 });
+
+describe("Persönliches Profil in Analyse und Empfehlungen", () => {
+  it("erkennt Lücken für den Arbeitsalltag", () => {
+    const a = analyzeWardrobe(small, { workFormality: 4, workLabel: "Business" });
+    const gap = a.gaps.find((g) => g.key === "work");
+    expect(gap?.text).toContain("Business");
+    expect(analyzeWardrobe(small, { workFormality: 3 }).gaps.some((g) => g.key === "work")).toBe(false);
+    expect(analyzeWardrobe(small).gaps.some((g) => g.key === "work")).toBe(false);
+  });
+
+  it("schließt unbeliebte Farben aus und bevorzugt Lieblingsfarben", () => {
+    const recs = recommendAdditions(small, { limit: 10, profile: { dislikedColors: ["navy"], preferredColors: ["Bordeaux"] } });
+    expect(recs.some((r) => r.color.toLowerCase() === "navy")).toBe(false);
+    const liked = recs.find((r) => r.color === "Bordeaux");
+    expect(liked?.rationale).toContain("Lieblingsfarben");
+  });
+
+  it("prüft das Niveau des Arbeitsalltags mit", () => {
+    const recs = recommendAdditions(small, { limit: 10, profile: { workFormality: 4, workLabel: "Business" } });
+    expect(recs.some((r) => r.formality === 4 && r.rationale.includes("Arbeitsalltag"))).toBe(true);
+  });
+});

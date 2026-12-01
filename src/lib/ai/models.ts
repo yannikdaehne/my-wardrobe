@@ -27,7 +27,11 @@ export type AiFeature =
   | "outfit_visualization"
   | "photo_classification"
   | "product_photo"
-  | "product_search";
+  | "product_search"
+  | "capsule_tuning"
+  | "outfit_shopping"
+  | "outfit_shopping_search"
+  | "piece_search";
 
 export const featureTier: Record<AiFeature, AiTier> = {
   image_analysis: "extraction",
@@ -47,6 +51,14 @@ export const featureTier: Record<AiFeature, AiTier> = {
   product_photo: "image",
   // Websuche nach Produkten: günstiges Modell, die Ergebnisse werden ohnehin per Import geprüft
   product_search: "extraction",
+  // Grundgarderobe an das Profil anpassen: kurze Liste, günstiges Modell (ca. 0,01 USD)
+  capsule_tuning: "extraction",
+  // Outfit aus neuen Teilen zu einem eigenen Teil planen: Styling-Urteil → leistungsfähiges Modell
+  outfit_shopping: "reasoning",
+  // Produkte zum geplanten Outfit per Websuche finden: günstiges Modell (wie product_search)
+  outfit_shopping_search: "extraction",
+  // Einzelnes Teil nach Stilprofil und Beschreibung suchen (Websuche, wie product_search)
+  piece_search: "extraction",
 };
 
 const defaultModels: Record<AiTier, string> = {

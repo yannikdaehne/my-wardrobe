@@ -276,11 +276,6 @@ const recommendationSchema = z.object({
 });
 export type RecommendationInput = z.infer<typeof recommendationSchema>;
 
-/** Empfehlung ausblenden – sie erscheint danach nicht mehr in der Liste. */
-export async function dismissRecommendationAction(input: RecommendationInput): Promise<Result> {
-  return storeRecommendation(input, "dismissed");
-}
-
 /** Empfehlung als allgemeinen Wunsch (ohne konkretes Produkt) auf die Wunschliste setzen. */
 export async function wishlistRecommendationAction(input: RecommendationInput): Promise<Result<{ id: string }>> {
   const p = recommendationSchema.safeParse(input);
@@ -304,7 +299,7 @@ export async function wishlistRecommendationAction(input: RecommendationInput): 
   });
 }
 
-async function storeRecommendation(input: RecommendationInput, status: "dismissed" | "wishlisted"): Promise<Result> {
+async function storeRecommendation(input: RecommendationInput, status: "wishlisted"): Promise<Result> {
   const user = await requireUser();
   const p = recommendationSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Ungültige Empfehlung." };
@@ -329,16 +324,6 @@ async function storeRecommendation(input: RecommendationInput, status: "dismisse
   return { ok: true };
 }
 
-/** Ausgeblendete Empfehlungen wieder anzeigen. */
-export async function resetDismissedRecommendationsAction(): Promise<Result> {
-  await requireUser();
-  const supabase = await createClient();
-  const { error } = await supabase.from("shopping_recommendations").delete().eq("status", "dismissed");
-  if (error) return { ok: false, error: "Konnte nicht zurückgesetzt werden." };
-  revalidateShopping();
-  return { ok: true };
-}
-
 const productSearchSchema = z.object({
   categoryId: z.uuid().nullable(),
   subcategoryId: z.uuid().nullable(),
@@ -346,44 +331,511 @@ const productSearchSchema = z.object({
   formality: z.number().int().min(1).max(5).nullable(),
   details: z.string().trim().max(120).nullable(),
   maxPrice: z.number().min(1).max(100_000).nullable(),
+  /** Passend zu diesem eigenen Teil suchen (Beschreibung kommt aus der Datenbank) */
+  anchorItemId: z.uuid().nullable().default(null),
+  /** Nur gespeicherte Treffer lesen, nichts Kostenpflichtiges starten */
+  cacheOnly: z.boolean().default(false),
+  /** Gespeicherte Treffer ignorieren und neu suchen */
+  fresh: z.boolean().default(false),
 });
-export type ProductSearchInput = z.infer<typeof productSearchSchema>;
+export type ProductSearchInput = z.input<typeof productSearchSchema>;
+export type StoredProductSearch = ProductSearchResult & { cachedAt: string | null };
+const SEARCH_CACHE_DAYS = 7;
 
 /** Konkrete Produkte per Websuche finden (kostenpflichtig, ca. 0,02–0,04 USD). */
-export async function searchProductsAction(input: ProductSearchInput): Promise<Result<ProductSearchResult>> {
-  await requireUser();
+export async function searchProductsAction(input: ProductSearchInput): Promise<Result<StoredProductSearch | null>> {
+  const user = await requireUser();
   const p = productSearchSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Ungültige Angaben." };
   const v = p.data;
   const supabase = await createClient();
   const catError = await checkCategories(supabase, { category_id: v.categoryId, subcategory_id: v.subcategoryId, primary_color: null, formality: null, seasons: [] });
   if (catError) return { ok: false, error: catError };
-  const [{ getCategoryTree }, { slotLookup }, { FORMALITY }, { searchProducts }, { AiError }] = await Promise.all([
+  const [{ getCategoryTree }, { slotLookup }, { FORMALITY, SEASONS }, { searchProducts }, { AiError }, personal, { SIZE_FIELDS }, { data: style }, { data: anchor }] = await Promise.all([
     import("@/lib/db/categories"),
     import("@/lib/db/outfits"),
     import("@/lib/wardrobe/vocabulary"),
     import("@/lib/ai/product-search"),
     import("@/lib/ai/errors"),
+    import("@/lib/style/personal"),
+    import("@/lib/style/schema"),
+    supabase.from("style_preferences").select("*").maybeSingle(),
+    v.anchorItemId
+      ? supabase.from("clothing_items").select("name, brand, primary_color, materials, formality, seasons").eq("id", v.anchorItemId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
+  if (v.anchorItemId && !anchor) return { ok: false, error: "Das gewählte Teil wurde nicht gefunden." };
+  const row = (style ?? {}) as Record<string, unknown>;
+  const profile = personal.toPersonalProfile(row);
+  const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
+  const sizes = Object.fromEntries(
+    Object.entries((row.sizes as Record<string, string> | null) ?? {}).map(([k, val]) => [SIZE_FIELDS[k as keyof typeof SIZE_FIELDS]?.replace(/ \(.*\)$/, "") ?? k, val]),
+  );
   const label = slotLookup(await getCategoryTree()).label(v.categoryId, v.subcategoryId);
   if (!label && !v.details) return { ok: false, error: "Bitte gib an, was gesucht werden soll (Kategorie oder Beschreibung)." };
   // Anfrage aus geprüften Feldern zusammensetzen (keine freien Prompt-Texte außer der kurzen Beschreibung)
   const request = [
-    "Herrenmode.",
+    profile.department === "women" ? "Damenmode." : profile.department === "all" ? "Damen- oder Herrenmode (beides möglich)." : "Herrenmode.",
     label ? `Art: ${label.replace("›", "–")}.` : null,
     v.details ? `Genauer: ${v.details.replace(/[<>]/g, "")}.` : null,
     v.color ? `Farbe: ${v.color}.` : null,
     v.formality ? `Stil: ${FORMALITY[v.formality as keyof typeof FORMALITY]}.` : null,
     v.maxPrice ? `Preis höchstens ${v.maxPrice} EUR.` : null,
+    anchor ? `Passend zu diesem vorhandenen Teil: ${anchorText(anchor, FORMALITY, SEASONS)}.` : null,
     "Shops mit Versand nach Deutschland.",
   ]
     .filter(Boolean)
     .join(" ");
+  // Persönliches Profil als eigener, klar getrennter Abschnitt (nur Angaben des Nutzers)
+  const context = personal.shoppingContext(profile, {
+    brands: strs("preferred_brands"),
+    shops: strs("preferred_shops"),
+    dislikedColors: v.color ? [] : strs("disliked_colors"),
+    fitNotes: typeof row.fit_notes === "string" ? row.fit_notes : null,
+    sizes,
+  });
+  // Gespeicherte Treffer: gleiche Anfrage + gleiches Profil → keine erneuten Kosten
+  const { createHash } = await import("node:crypto");
+  const cacheKey = createHash("sha256").update(JSON.stringify([request, context])).digest("hex").slice(0, 40);
+  if (!v.fresh) {
+    const { data: cached } = await supabase.from("analysis_cache").select("result, created_at, expires_at").eq("feature", "product_search").eq("cache_key", cacheKey).maybeSingle();
+    if (cached && (!cached.expires_at || new Date(cached.expires_at) > new Date())) {
+      return { ok: true, data: { ...(cached.result as ProductSearchResult), cachedAt: cached.created_at as string } };
+    }
+  }
+  if (v.cacheOnly) return { ok: true, data: null };
   try {
-    return { ok: true, data: await searchProducts(request) };
+    const result = await searchProducts(request, context);
+    await supabase.from("analysis_cache").upsert(
+      { user_id: user.id, feature: "product_search", cache_key: cacheKey, result, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + SEARCH_CACHE_DAYS * 864e5).toISOString() },
+      { onConflict: "user_id,feature,cache_key" },
+    );
+    return { ok: true, data: { ...result, cachedAt: null } };
   } catch (err) {
     if (err instanceof AiError) return { ok: false, error: err.message };
     console.error("[product-search]", err);
     return { ok: false, error: "Die Produktsuche ist fehlgeschlagen." };
+  }
+}
+
+function anchorText(
+  a: { name: unknown; brand: unknown; primary_color: unknown; materials: unknown; formality: unknown; seasons: unknown },
+  formality: Record<number, string>,
+  seasons: Record<string, string>,
+): string {
+  const clean = (x: unknown, max = 60) => (typeof x === "string" ? x.replace(/[<>\r\n"]+/g, " ").trim().slice(0, max) : "");
+  const parts = [
+    clean(a.name, 80),
+    clean(a.primary_color) && `Farbe ${clean(a.primary_color)}`,
+    Array.isArray(a.materials) && a.materials.length ? `Material ${a.materials.slice(0, 3).map((m) => clean(m, 30)).join("/")}` : "",
+    typeof a.formality === "number" ? formality[a.formality] : "",
+    Array.isArray(a.seasons) && a.seasons.length ? (a.seasons as string[]).map((x) => seasons[x] ?? x).join("/") : "",
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
+/** Grundgarderobe einmalig per KI an das Profil anpassen (ca. 0,01 USD). */
+export async function tuneCapsuleAction(): Promise<Result<{ changes: number }>> {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const [{ data: style }, { buildCapsule }, personal, { capsuleProfileLines }, { tuneCapsule }, { AiError }] = await Promise.all([
+    supabase.from("style_preferences").select("*").maybeSingle(),
+    import("@/lib/shopping/capsule"),
+    import("@/lib/style/personal"),
+    import("@/lib/db/shopping-view"),
+    import("@/lib/ai/capsule"),
+    import("@/lib/ai/errors"),
+  ]);
+  const row = (style ?? {}) as Record<string, unknown>;
+  const p = personal.toPersonalProfile(row);
+  const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
+  const weights = (row.style_weights ?? {}) as Record<string, number>;
+  const base = buildCapsule({
+    department: p.department,
+    dressCode: p.dress_code,
+    dressCodeLabel: p.dress_code ? personal.DRESS_CODES[p.dress_code].label : null,
+    styles: Object.entries(weights).filter(([, w]) => w >= 0.5).map(([k]) => k),
+    hobbies: p.hobbies,
+    dislikedColors: strs("disliked_colors"),
+    preferredColors: strs("preferred_colors"),
+  });
+  try {
+    const stored = await tuneCapsule(user.id, base, capsuleProfileLines(row), strs("disliked_colors"));
+    revalidatePath("/shopping");
+    const t = stored.tuning;
+    return { ok: true, data: { changes: t.add.length + t.remove.length + t.quantity.length } };
+  } catch (err) {
+    if (err instanceof AiError) return { ok: false, error: err.message };
+    console.error("[capsule-tuning]", err);
+    return { ok: false, error: "Die Anpassung ist fehlgeschlagen." };
+  }
+}
+
+/** KI-Anpassung verwerfen – es gilt wieder die Liste aus festen Regeln. */
+export async function resetCapsuleTuningAction(): Promise<Result> {
+  await requireUser();
+  const { deleteTuning } = await import("@/lib/ai/capsule");
+  await deleteTuning();
+  revalidatePath("/shopping");
+  return { ok: true };
+}
+
+const outfitShopSchema = z.object({
+  /** Eigene Teile, um die das Outfit gebaut wird (0–4; leer = ganz neues Outfit) */
+  anchorItemIds: z.array(z.uuid()).max(4),
+  /** Obergrenze in EUR für alle neuen Teile zusammen */
+  budget: z.number().int().min(20).max(20_000).nullable().default(null),
+  /** Freie Beschreibung, wofür das Outfit sein soll (hat Vorrang vor dem Stilprofil) */
+  wish: z.string().max(1000).nullable().default(null),
+  /** Nur gespeichertes Ergebnis lesen, nichts Kostenpflichtiges starten */
+  cacheOnly: z.boolean().default(false),
+  /** Gespeichertes Ergebnis ignorieren und neu zusammenstellen */
+  fresh: z.boolean().default(false),
+});
+export type OutfitShopActionInput = z.input<typeof outfitShopSchema>;
+export type StoredOutfitShop = import("@/lib/shopping/outfit-shop").StoredOutfitShopRow & { cachedAt: string | null; cacheKey: string; imageUrl: string | null };
+
+async function withImageUrl(supabase: SupabaseClient, row: import("@/lib/shopping/outfit-shop").StoredOutfitShopRow, cacheKey: string, cachedAt: string | null): Promise<StoredOutfitShop> {
+  let imageUrl: string | null = null;
+  if (row.image?.path) {
+    const { signImagePaths } = await import("@/lib/db/images");
+    imageUrl = (await signImagePaths(supabase, [row.image.path])).get(row.image.path) ?? null;
+  }
+  return { ...row, cachedAt, cacheKey, imageUrl };
+}
+const OUTFIT_SHOP_CACHE_DAYS = 7;
+
+/**
+ * „Outfit zum Teil“: Outfit aus neuen Teilen zu einem eigenen Teil planen und Produkte dazu suchen
+ * (kostenpflichtig, ca. 0,07–0,12 USD). Ergebnisse werden 7 Tage gespeichert.
+ */
+export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Result<StoredOutfitShop | null>> {
+  const user = await requireUser();
+  const p = outfitShopSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Ungültige Angaben." };
+  const v = p.data;
+  const supabase = await createClient();
+  const [{ getPickerItems }, { FORMALITY, SEASONS }, personal, { capsuleProfileLines }, { SIZE_FIELDS }, { seasonFocus }, { cleanWish }, { data: style }] = await Promise.all([
+    import("@/lib/db/outfits"),
+    import("@/lib/wardrobe/vocabulary"),
+    import("@/lib/style/personal"),
+    import("@/lib/db/shopping-view"),
+    import("@/lib/style/schema"),
+    import("@/lib/shopping/season"),
+    import("@/lib/shopping/outfit-shop"),
+    supabase.from("style_preferences").select("*").maybeSingle(),
+  ]);
+  const items = await getPickerItems();
+  const ids = [...new Set(v.anchorItemIds)].sort();
+  const anchors = ids.map((id) => items.find((i) => i.id === id));
+  if (anchors.some((a) => !a)) return { ok: false, error: "Ein gewähltes Teil wurde nicht gefunden." };
+  const chosen = anchors as NonNullable<(typeof anchors)[number]>[];
+
+  const row = (style ?? {}) as Record<string, unknown>;
+  const profile = personal.toPersonalProfile(row);
+  const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
+  const sizes = Object.fromEntries(
+    Object.entries((row.sizes as Record<string, string> | null) ?? {}).map(([k, val]) => [SIZE_FIELDS[k as keyof typeof SIZE_FIELDS]?.replace(/ \(.*\)$/, "") ?? k, val]),
+  );
+  const focus = seasonFocus(new Date());
+  const seasonWords = [focus.current, ...(focus.upcoming ? [focus.upcoming.season] : [])].map((s) => SEASONS[s as keyof typeof SEASONS] ?? s);
+  const department = profile.department === "women" ? "Damenmode" : profile.department === "all" ? "Damen- oder Herrenmode" : "Herrenmode";
+  const clean = (x: string | null | undefined, max = 60) => (x ?? "").replace(/[<>\r\n"]+/g, " ").trim().slice(0, max);
+  const describe = (anchor: (typeof chosen)[number]) =>
+    [
+      clean(anchor.categoryLabel),
+      clean(anchor.name, 80),
+      anchor.brand ? `Marke ${clean(anchor.brand)}` : "",
+      anchor.primary_color ? `Farbe ${clean(anchor.primary_color)}` : "",
+      anchor.materials.length ? `Material ${anchor.materials.slice(0, 3).map((m) => clean(m, 30)).join("/")}` : "",
+      anchor.fit ? `Schnitt ${clean(anchor.fit)}` : "",
+      anchor.formality ? FORMALITY[anchor.formality as keyof typeof FORMALITY] : "",
+      anchor.seasons.length ? anchor.seasons.map((s) => SEASONS[s as keyof typeof SEASONS] ?? s).join("/") : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+  const anchorTexts = chosen.map(describe);
+  const owned = items
+    .filter((i) => !ids.includes(i.id))
+    .slice(0, 150)
+    .map((i) => `- ${clean(i.categoryLabel, 40) || i.slot}: ${clean(i.name, 60)}${i.primary_color ? ` (${clean(i.primary_color, 30)})` : ""}`);
+  const profileLines = capsuleProfileLines(row);
+  const searchContext = personal.shoppingContext(profile, {
+    brands: strs("preferred_brands"),
+    shops: strs("preferred_shops"),
+    dislikedColors: strs("disliked_colors"),
+    fitNotes: typeof row.fit_notes === "string" ? row.fit_notes : null,
+    sizes,
+  });
+  const wish = cleanWish(v.wish);
+
+  // Gleiches Teil + Anlass + Profil + Jahreszeit → gespeichertes Ergebnis, keine erneuten Kosten
+  const { createHash } = await import("node:crypto");
+  const cacheKey = createHash("sha256").update(JSON.stringify([ids, anchorTexts, v.budget, wish, seasonWords, profileLines, searchContext])).digest("hex").slice(0, 40);
+  if (!v.fresh) {
+    const { data: cached } = await supabase.from("analysis_cache").select("result, created_at, expires_at").eq("feature", "outfit_shopping").eq("cache_key", cacheKey).maybeSingle();
+    if (cached && (!cached.expires_at || new Date(cached.expires_at) > new Date())) {
+      return { ok: true, data: await withImageUrl(supabase, cached.result as import("@/lib/shopping/outfit-shop").StoredOutfitShopRow, cacheKey, cached.created_at as string) };
+    }
+  }
+  if (v.cacheOnly) return { ok: true, data: null };
+
+  const [{ planOutfit, findOutfitProducts }, { AiError }] = await Promise.all([import("@/lib/ai/outfit-shop"), import("@/lib/ai/errors")]);
+  try {
+    const shopInput = {
+      anchors: anchorTexts,
+      anchorSlots: chosen.map((a) => a.slot),
+      budget: v.budget,
+      season: seasonWords.join(" (bald ") + (seasonWords.length > 1 ? ")" : ""),
+      wish,
+      owned,
+      profileLines,
+      searchContext,
+      department,
+      dislikedColors: strs("disliked_colors"),
+      // Größen aus dem Stilprofil (Schlüssel wie SIZE_FIELDS) – für die Prüfung der Produktseiten
+      sizes: Object.fromEntries(Object.entries((row.sizes as Record<string, unknown> | null) ?? {}).filter(([k, val]) => k in SIZE_FIELDS && typeof val === "string" && val.trim())) as Partial<Record<keyof typeof SIZE_FIELDS, string>>,
+    };
+    const plan = await planOutfit(shopInput);
+    const found = await findOutfitProducts(plan, { ...shopInput, userId: user.id });
+    const result = { ...found, anchors: chosen.map((a) => ({ itemId: a.id, slot: a.slot })), budget: v.budget, wish, image: null };
+    // Ein älteres Bild zu diesem Schlüssel („Anderer Vorschlag“) gehört nicht mehr dazu
+    const { data: old } = await supabase.from("analysis_cache").select("result").eq("feature", "outfit_shopping").eq("cache_key", cacheKey).maybeSingle();
+    await removeShopImage(supabase, user.id, (old?.result as { image?: { path?: string } } | null)?.image?.path);
+    await supabase.from("analysis_cache").upsert(
+      { user_id: user.id, feature: "outfit_shopping", cache_key: cacheKey, result, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + OUTFIT_SHOP_CACHE_DAYS * 864e5).toISOString() },
+      { onConflict: "user_id,feature,cache_key" },
+    );
+    return { ok: true, data: { ...result, cachedAt: null, cacheKey, imageUrl: null } };
+  } catch (err) {
+    if (err instanceof AiError) return { ok: false, error: err.message };
+    console.error("[outfit-shop]", err);
+    return { ok: false, error: "Das Outfit konnte nicht zusammengestellt werden." };
+  }
+}
+
+async function removeShopImage(supabase: SupabaseClient, userId: string, path: string | null | undefined) {
+  if (path && path.startsWith(`${userId}/shopping/`) && !path.includes("..")) {
+    const { WARDROBE_BUCKET: bucket } = await import("@/lib/db/images");
+    await supabase.storage.from(bucket).remove([path]);
+  }
+}
+
+const shopImageSchema = z.object({
+  cacheKey: z.string().regex(/^[0-9a-f]{40}$/),
+});
+
+/**
+ * Model-Bild zu einem gespeicherten „Outfit zu einem Teil“ (Google Gemini, ca. 0,03 USD).
+ * Alle Angaben kommen aus dem gespeicherten Ergebnis, nicht vom Client. Für jedes neue Teil wird
+ * das Foto des ersten abrufbaren Produkts als Vorlage genutzt, sonst die Beschreibung.
+ */
+export async function visualizeShopOutfitAction(input: z.input<typeof shopImageSchema>): Promise<Result<{ imageUrl: string | null; shown: (string | null)[]; modelType: "male" | "female" }>> {
+  const user = await requireUser();
+  const p = shopImageSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Ungültige Angaben." };
+  const supabase = await createClient();
+  const { data: cached } = await supabase.from("analysis_cache").select("result").eq("feature", "outfit_shopping").eq("cache_key", p.data.cacheKey).maybeSingle();
+  const row = cached?.result as import("@/lib/shopping/outfit-shop").StoredOutfitShopRow | undefined;
+  if (!Array.isArray(row?.anchors) || !Array.isArray(row.pieces)) return { ok: false, error: "Das Outfit wurde nicht gefunden. Bitte neu zusammenstellen." };
+
+  // Model (Mann/Frau) ergibt sich aus der Mode-Abteilung im Stilprofil
+  const { getDefaultModelType } = await import("@/lib/db/style");
+  const modelType = await getDefaultModelType();
+  if (!modelType) {
+    return { ok: false, error: (await import("@/lib/style/personal")).MODEL_TYPE_MISSING };
+  }
+
+  const [{ visualizeShopOutfit }, { fetchImage, fetchProductImage }, { pieceSlot, pieceImageName }, { AiError }] = await Promise.all([
+    import("@/lib/ai/outfit-visualization"),
+    import("@/lib/shopping/product-image"),
+    import("@/lib/shopping/outfit-shop"),
+    import("@/lib/ai/errors"),
+  ]);
+  // Produktfotos parallel laden: je Teil der erste Treffer mit abrufbarem Bild
+  const refs = await Promise.all(
+    row.pieces.map(async (piece) => {
+      for (const prod of piece.products.slice(0, 2)) {
+        // Bild aus der Prüfung der Produktseite zuerst, sonst die Seite erneut auswerten
+        const img = (prod.image ? await fetchImage(prod.image) : null) ?? (await fetchProductImage(prod.url));
+        if (img) return { url: prod.url, img };
+      }
+      return null;
+    }),
+  );
+  try {
+    const out = await visualizeShopOutfit(
+      row.anchors,
+      row.pieces.map((piece, i) => {
+        const slot = pieceSlot(piece);
+        return { slot: slot === "other" ? "other" : slot, name: pieceImageName(piece), color: piece.color, reference: refs[i]?.img ?? null };
+      }),
+      modelType,
+    );
+    const shown = refs.map((r) => r?.url ?? null);
+    await removeShopImage(supabase, user.id, row.image?.path);
+    const image = { path: out.path, modelType, model: out.model, createdAt: new Date().toISOString(), shown };
+    await supabase.from("analysis_cache").update({ result: { ...row, image } }).eq("feature", "outfit_shopping").eq("cache_key", p.data.cacheKey);
+    return { ok: true, data: { imageUrl: out.url, shown, modelType } };
+  } catch (err) {
+    if (err instanceof AiError) return { ok: false, error: err.message };
+    console.error("[outfit-shop-image]", err);
+    return { ok: false, error: "Das Bild konnte nicht erzeugt werden." };
+  }
+}
+
+const wishlistOutfitSchema = z.object({ cacheKey: z.string().regex(/^[0-9a-f]{40}$/) });
+
+/**
+ * Ganzes Outfit auf die Wunschliste: je neuem Teil das Hauptprodukt (im Bild gezeigt, sonst der erste
+ * Treffer). Alle Angaben stammen aus dem gespeicherten Ergebnis, nicht vom Client. Bereits gemerkte
+ * Links werden nicht doppelt angelegt.
+ */
+export async function wishlistShopOutfitAction(input: z.input<typeof wishlistOutfitSchema>): Promise<Result<{ added: string[]; existing: string[]; skipped: number }>> {
+  await requireUser();
+  const p = wishlistOutfitSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Ungültige Angaben." };
+  const supabase = await createClient();
+  const { data: cached } = await supabase.from("analysis_cache").select("result").eq("feature", "outfit_shopping").eq("cache_key", p.data.cacheKey).maybeSingle();
+  const row = cached?.result as import("@/lib/shopping/outfit-shop").StoredOutfitShopRow | undefined;
+  if (!row || !Array.isArray(row.pieces)) return { ok: false, error: "Das Outfit wurde nicht gefunden. Bitte neu zusammenstellen." };
+
+  const [{ getCategoryTree }, { mainProduct }] = await Promise.all([import("@/lib/db/categories"), import("@/lib/shopping/outfit-shop")]);
+  const typeIds: Record<string, { categoryId: string; subcategoryId: string | null }> = {};
+  for (const c of await getCategoryTree()) {
+    if (!c.isCustom) typeIds[c.slug] = { categoryId: c.id, subcategoryId: null };
+    for (const s of c.children) if (s.user_id === null) typeIds[s.slug] = { categoryId: c.id, subcategoryId: s.id };
+  }
+
+  const picks = row.pieces.map((piece, i) => ({ piece, product: mainProduct(piece.products, row.image?.shown?.[i] ?? null) }));
+  const urls = picks.flatMap((x) => (x.product ? [normalizeProductUrl(x.product.url)].filter((u): u is string => Boolean(u)) : []));
+  const { data: open } = urls.length
+    ? await supabase.from("wishlist_items").select("product_url_normalized").in("product_url_normalized", urls).neq("status", "dismissed")
+    : { data: [] };
+  const known = new Set((open ?? []).map((r) => r.product_url_normalized as string));
+
+  const added: string[] = [];
+  const existing: string[] = [];
+  let skipped = 0;
+  for (const { piece, product } of picks) {
+    if (!product) {
+      skipped++;
+      continue;
+    }
+    if (known.has(normalizeProductUrl(product.url) ?? "")) {
+      existing.push(product.url);
+      continue;
+    }
+    const ids = typeIds[piece.type];
+    const r = await addToWishlistAction({
+      name: product.name,
+      brand: product.brand,
+      productUrl: product.url,
+      retailer: product.retailer || product.host,
+      size: null,
+      price: product.price,
+      currency: product.price != null ? (product.currency ?? "EUR") : "EUR",
+      targetPrice: null,
+      priority: 3,
+      notes: `Outfit „${row.title}“: ${piece.label} in ${piece.color}. ${piece.why}`.slice(0, 4000),
+      candidate: { category_id: ids?.categoryId ?? null, subcategory_id: ids?.subcategoryId ?? null, primary_color: piece.color, formality: null, seasons: [] },
+      draft: { name: product.name, brand: product.brand, category_id: ids?.categoryId ?? null, subcategory_id: ids?.subcategoryId ?? null, primary_color: piece.color },
+      stagingId: null,
+    });
+    if (!r.ok) return { ok: false, error: added.length ? `${added.length} Teile gemerkt, dann Fehler: ${r.error}` : r.error };
+    added.push(product.url);
+  }
+  return { ok: true, data: { added, existing, skipped } };
+}
+
+const pieceSearchSchema = z.object({
+  /** Art: „slot:shoes“ (allgemein) oder genaue Art wie „loafers“ */
+  typeKey: z.string().min(1).max(40),
+  /** Freie Beschreibung (Anlass, Stil …) – hat Vorrang vor dem Stilprofil */
+  wish: z.string().max(1000).nullable().default(null),
+  /** Höchstpreis in EUR */
+  budget: z.number().int().min(10).max(20_000).nullable().default(null),
+  cacheOnly: z.boolean().default(false),
+  fresh: z.boolean().default(false),
+});
+export type PieceSearchActionInput = z.input<typeof pieceSearchSchema>;
+export type StoredPieceSearch = import("@/lib/shopping/piece-finder").PieceSearchResult & { cachedAt: string | null };
+
+/**
+ * „Passendes Teil finden“: eine Art (z. B. Schuhe) mit optionaler Beschreibung und Budget →
+ * Produkte nach Stilprofil, geprüft auf Lieferbarkeit und Größe (ca. 0,04–0,07 USD, 7 Tage gespeichert).
+ */
+export async function searchPieceAction(input: PieceSearchActionInput): Promise<Result<StoredPieceSearch | null>> {
+  const user = await requireUser();
+  const p = pieceSearchSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Ungültige Angaben." };
+  const v = p.data;
+  const [{ resolvePieceType, wantedSizeFor }, { cleanWish }, { getPickerItems }, personal, { capsuleProfileLines }, { SIZE_FIELDS }, { seasonFocus }, { SEASONS }] = await Promise.all([
+    import("@/lib/shopping/piece-finder"),
+    import("@/lib/shopping/outfit-shop"),
+    import("@/lib/db/outfits"),
+    import("@/lib/style/personal"),
+    import("@/lib/db/shopping-view"),
+    import("@/lib/style/schema"),
+    import("@/lib/shopping/season"),
+    import("@/lib/wardrobe/vocabulary"),
+  ]);
+  const type = resolvePieceType(v.typeKey);
+  if (!type) return { ok: false, error: "Bitte wähle aus, was du suchst." };
+  const supabase = await createClient();
+  const [{ data: style }, items] = await Promise.all([supabase.from("style_preferences").select("*").maybeSingle(), getPickerItems()]);
+
+  const row = (style ?? {}) as Record<string, unknown>;
+  const profile = personal.toPersonalProfile(row);
+  const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
+  const sizes = Object.fromEntries(
+    Object.entries((row.sizes as Record<string, unknown> | null) ?? {}).filter(([k, val]) => k in SIZE_FIELDS && typeof val === "string" && val.trim()),
+  ) as Partial<Record<keyof typeof SIZE_FIELDS, string>>;
+  const wantedSize = wantedSizeFor(type, sizes);
+  const focus = seasonFocus(new Date());
+  const season = [focus.current, ...(focus.upcoming ? [focus.upcoming.season] : [])].map((s) => SEASONS[s as keyof typeof SEASONS] ?? s).join(" (bald ") + (focus.upcoming ? ")" : "");
+  const department = profile.department === "women" ? "Damenmode" : profile.department === "all" ? "Damen- oder Herrenmode" : "Herrenmode";
+  const clean = (x: string | null | undefined, max = 60) => (x ?? "").replace(/[<>\r\n"]+/g, " ").trim().slice(0, max);
+  const owned = items.slice(0, 150).map((i) => `- ${clean(i.categoryLabel, 40) || i.slot}: ${clean(i.name, 60)}${i.primary_color ? ` (${clean(i.primary_color, 30)})` : ""}`);
+  const profileLines = capsuleProfileLines(row);
+  const searchContext = personal.shoppingContext(profile, {
+    brands: strs("preferred_brands"),
+    shops: strs("preferred_shops"),
+    dislikedColors: strs("disliked_colors"),
+    fitNotes: typeof row.fit_notes === "string" ? row.fit_notes : null,
+  });
+  const wish = cleanWish(v.wish);
+
+  // Gleiche Art + Beschreibung + Budget + Profil + Jahreszeit → gespeichertes Ergebnis, keine Kosten
+  const { createHash } = await import("node:crypto");
+  const cacheKey = createHash("sha256").update(JSON.stringify([type.key, wish, v.budget, wantedSize, season, profileLines, searchContext])).digest("hex").slice(0, 40);
+  if (!v.fresh) {
+    const { data: cached } = await supabase.from("analysis_cache").select("result, created_at, expires_at").eq("feature", "piece_search").eq("cache_key", cacheKey).maybeSingle();
+    if (cached && (!cached.expires_at || new Date(cached.expires_at) > new Date())) {
+      const stored = cached.result as StoredPieceSearch;
+      const { signThumbs } = await import("@/lib/db/shop-thumbs");
+      return { ok: true, data: { ...stored, products: await signThumbs(stored.products ?? []), cachedAt: cached.created_at as string } };
+    }
+  }
+  if (v.cacheOnly) return { ok: true, data: null };
+
+  const [{ searchPiece }, { AiError }] = await Promise.all([import("@/lib/ai/piece-search"), import("@/lib/ai/errors")]);
+  try {
+    // Vorschaubilder eines älteren Ergebnisses zu diesem Schlüssel („Neu suchen“) entfernen
+    const [{ removeThumbs, signThumbs }, { data: old }] = await Promise.all([
+      import("@/lib/db/shop-thumbs"),
+      supabase.from("analysis_cache").select("result").eq("feature", "piece_search").eq("cache_key", cacheKey).maybeSingle(),
+    ]);
+    await removeThumbs(user.id, (old?.result as StoredPieceSearch | undefined)?.products);
+    const result = await searchPiece({ userId: user.id, type, wish, budget: v.budget, wantedSize, department, season, profileLines, searchContext, owned });
+    await supabase.from("analysis_cache").upsert(
+      { user_id: user.id, feature: "piece_search", cache_key: cacheKey, result, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 7 * 864e5).toISOString() },
+      { onConflict: "user_id,feature,cache_key" },
+    );
+    return { ok: true, data: { ...result, products: await signThumbs(result.products), cachedAt: null } };
+  } catch (err) {
+    if (err instanceof AiError) return { ok: false, error: err.message };
+    console.error("[piece-search]", err);
+    return { ok: false, error: "Die Suche ist fehlgeschlagen." };
   }
 }

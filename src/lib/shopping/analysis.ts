@@ -68,7 +68,17 @@ export function countOutfits(pieces: WardrobePiece[], season?: string): { count:
   return { count, capped: false };
 }
 
-export function analyzeWardrobe(pieces: AnalysisPiece[]): WardrobeAnalysis {
+/** Persönliche Angaben aus dem Stilprofil, die Analyse und Empfehlungen beeinflussen. */
+export type AnalysisProfile = {
+  /** Formalität, die der Arbeitsalltag verlangt (aus der Kleiderordnung), z. B. 3 */
+  workFormality?: number | null;
+  /** Name der Kleiderordnung für Texte, z. B. „Business Casual“ */
+  workLabel?: string | null;
+  preferredColors?: string[];
+  dislikedColors?: string[];
+};
+
+export function analyzeWardrobe(pieces: AnalysisPiece[], profile: AnalysisProfile = {}): WardrobeAnalysis {
   const total = pieces.length;
   const slotCount = (s: Slot) => pieces.filter((p) => p.slot === s).length;
   const bySlot = [...CORE_SLOTS, "one_piece" as Slot, "belt" as Slot]
@@ -131,8 +141,23 @@ export function analyzeWardrobe(pieces: AnalysisPiece[]): WardrobeAnalysis {
     }
     const winterOuter = pieces.some((p) => p.slot === "outerwear" && (!p.seasons.length || p.seasons.includes("winter")));
     if (!winterOuter) gaps.push({ key: "winter-outerwear", slot: "outerwear", severity: "medium", text: "Keine Jacke oder kein Mantel für den Winter." });
+    // Arbeitsalltag: Gibt es Oberteil, Hose und Schuhe auf dem verlangten Niveau?
+    const work = profile.workFormality ?? null;
+    let workGap = false;
+    if (work != null && work >= 3) {
+      const lacking = (["top", "bottom", "shoes"] as Slot[]).filter((slot) => !pieces.some((p) => p.slot === slot && (p.formality ?? 0) >= work));
+      if (lacking.length) {
+        workGap = true;
+        gaps.push({
+          key: "work",
+          slot: lacking.length === 1 ? lacking[0] : null,
+          severity: "medium",
+          text: `Für deinen Arbeitsalltag (${profile.workLabel ?? "laut Stilprofil"}) fehlen passende ${lacking.map((s) => SLOT_NAMES[s]!.many).join(", ")}.`,
+        });
+      }
+    }
     const formalOk = (slot: Slot) => pieces.some((p) => p.slot === slot && (p.formality ?? 0) >= 4);
-    if (pieces.some((p) => (p.formality ?? 0) >= 4) && !(formalOk("shoes") && formalOk("bottom"))) {
+    if (!(workGap && (work ?? 0) >= 4) && pieces.some((p) => (p.formality ?? 0) >= 4) && !(formalOk("shoes") && formalOk("bottom"))) {
       gaps.push({ key: "formal", slot: null, severity: "low", text: "Für formelle Anlässe fehlt eine passende Hose oder passende Schuhe (Formalität 4–5)." });
     }
   }
@@ -189,17 +214,27 @@ const FORMALITY_WORD: Record<number, string> = { 1: "sehr leger", 2: "leger", 3:
 export function recommendAdditions(
   pieces: AnalysisPiece[],
   /** dismissed: Schlüssel oder Titel bereits verworfener/übernommener Empfehlungen */
-  opts: { limit?: number; dismissed?: Set<string> } = {},
+  opts: { limit?: number; dismissed?: Set<string>; profile?: AnalysisProfile } = {},
 ): Recommendation[] {
   const limit = opts.limit ?? 6;
+  const profile = opts.profile ?? {};
   const counts = new Map<number, number>();
   for (const p of pieces) if (p.formality != null) counts.set(p.formality, (counts.get(p.formality) ?? 0) + 1);
   const levels = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l).slice(0, 2);
-  const formalities = levels.length ? levels : [3];
+  const work = profile.workFormality ?? null;
+  // Das Niveau des Arbeitsalltags immer mitprüfen, auch wenn im Schrank noch wenig davon hängt
+  const formalities = [...new Set([...(levels.length ? levels : [work ?? 3]), ...(work != null ? [work] : [])])];
+  const disliked = new Set((profile.dislikedColors ?? []).map((c) => norm(c)));
+  const liked = new Set((profile.preferredColors ?? []).map((c) => norm(c)));
+  const colorsFor = (slot: Slot) => {
+    const base = SLOT_COLORS[slot] ?? CANDIDATE_COLORS;
+    const extra = (profile.preferredColors ?? []).filter((c) => !base.some((b) => norm(b) === norm(c)));
+    return [...base, ...extra].filter((c) => !disliked.has(norm(c)));
+  };
 
   const cands: Recommendation[] = [];
   for (const slot of ["top", "bottom", "shoes", "outerwear", "mid_layer"] as Slot[]) {
-    for (const color of SLOT_COLORS[slot] ?? CANDIDATE_COLORS) {
+    for (const color of colorsFor(slot)) {
       for (const formality of formalities) {
         const key = `${slot}|${color}|${formality}`;
         if (opts.dismissed?.has(key)) continue;
@@ -209,8 +244,12 @@ export function recommendAdditions(
         if (combo.count === 0) continue;
         const name = SLOT_NAMES[slot]!;
         const title = `${slot === "shoes" ? "Schuhe" : name.one} in ${color}, ${FORMALITY_WORD[formality]}`;
-        const effective = combo.count / (1 + similar);
+        const isLiked = liked.has(norm(color));
+        const fitsWork = work != null && formality === work;
+        // Persönliche Gewichtung: Lieblingsfarbe und Arbeitsalltag leicht bevorzugen (Zählung bleibt unverändert)
+        const effective = (combo.count / (1 + similar)) * (isLiked ? 1.3 : 1) * (fitsWork ? 1.2 : 1);
         const complements = slot === "outerwear";
+        const personal = [isLiked ? "In einer deiner Lieblingsfarben." : null, fitsWork && profile.workLabel ? `Passt zu deinem Arbeitsalltag (${profile.workLabel}).` : null].filter(Boolean).join(" ");
         cands.push({
           kind: complements ? "complements" : "new",
           key,
@@ -226,7 +265,8 @@ export function recommendAdditions(
             (complements
               ? `Passt zu ${combo.count === 1 ? "1 deiner vorhandenen Outfits" : `${combo.count} deiner vorhandenen Outfits`}.`
               : `Würde ${combo.count === 1 ? "1 neues vollständiges Outfit" : `${combo.count} neue vollständige Outfits`} ermöglichen.`) +
-            (similar ? ` Du hast schon ${similar === 1 ? "ein Teil" : `${similar} Teile`} dieser Art in ${color}.` : ` Noch nichts dieser Art in ${color} im Schrank.`),
+            (similar ? ` Du hast schon ${similar === 1 ? "ein Teil" : `${similar} Teile`} dieser Art in ${color}.` : ` Noch nichts dieser Art in ${color} im Schrank.`) +
+            (personal ? ` ${personal}` : ""),
           priority: effective,
         });
       }
@@ -267,4 +307,28 @@ export function recommendAdditions(
       }))
       .filter((r) => !opts.dismissed?.has(r.key) && !opts.dismissed?.has(r.title)),
   );
+}
+
+/**
+ * Schrank-Check: höchstens drei Hinweise, Überschneidungen zusammengefasst
+ * (z. B. „keine Jacken“ und „keine Winterjacke“ → einer; Arbeitsalltag vor Mengen-Hinweisen).
+ */
+export function topGaps(gaps: Gap[], limit = 3): Gap[] {
+  const keys = new Set(gaps.map((g) => g.key));
+  const out = gaps.filter((g) => {
+    if (g.key === "winter-outerwear" && keys.has("slot:outerwear")) return false;
+    if (keys.has("work") && g.key.startsWith("slot:") && g.severity === "low") return false;
+    return true;
+  });
+  return out.slice(0, limit);
+}
+
+/** Fehlende Angaben, die Analyse und Vorschläge ungenauer machen. */
+export function dataQuality(pieces: { primary_color: string | null; formality: number | null; seasons: string[] }[]) {
+  return {
+    total: pieces.length,
+    noColor: pieces.filter((p) => !p.primary_color).length,
+    noFormality: pieces.filter((p) => p.formality == null).length,
+    noSeason: pieces.filter((p) => !p.seasons.length).length,
+  };
 }

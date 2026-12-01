@@ -7,11 +7,17 @@ import { Button } from "@/components/ui/button";
 import { ChipInput } from "@/components/ui/chip-input";
 import { FieldError, Input, Label } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Choice, options, Toggles } from "@/components/ui/choice";
+import { Select } from "@/components/ui/select";
+import {
+  BODY_TYPES, BUDGET_LEVELS, DEPARTMENTS, DRESS_CODES, FACIAL_HAIR, HAIR_COLORS, HAIR_LENGTHS, HOBBY_SUGGESTIONS,
+  type ModelAppearance, type PersonalProfile, SHOPPING_VALUES, SKIN_TONES,
+} from "@/lib/style/personal";
 import { SIZE_FIELDS, type SizeField } from "@/lib/style/schema";
 import { COLOR_NAMES, FITS, MATERIAL_SUGGESTIONS, OCCASION_SUGGESTIONS, STYLES, type StyleKey } from "@/lib/wardrobe/vocabulary";
 import { cn } from "@/lib/utils";
 
-export type StyleProfileValues = {
+export type StyleProfileValues = Omit<PersonalProfile, "height_cm"> & {
   style_weights: Partial<Record<StyleKey, 0.5 | 1>>;
   preferred_colors: string[];
   disliked_colors: string[];
@@ -37,6 +43,7 @@ export function StyleProfileForm({ initial, brandSuggestions }: { initial: Style
   const router = useRouter();
   const [v, setV] = useState(initial);
   const [height, setHeight] = useState(initial.height_cm?.toString() ?? "");
+  const [birthYear, setBirthYear] = useState(initial.birth_year?.toString() ?? "");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const set = <K extends keyof StyleProfileValues>(k: K, val: StyleProfileValues[K]) => setV((cur) => ({ ...cur, [k]: val }));
@@ -44,18 +51,77 @@ export function StyleProfileForm({ initial, brandSuggestions }: { initial: Style
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const h = height.trim() ? Number(height) : null;
+    const num = (x: string) => {
+      const n = x.trim() ? Number(x) : null;
+      return n != null && Number.isFinite(n) ? Math.round(n) : null;
+    };
     start(async () => {
-      const r = await saveStyleProfile({ ...v, height_cm: h != null && Number.isFinite(h) ? Math.round(h) : null, sizes: v.sizes as Record<string, string> } as never);
+      const r = await saveStyleProfile({ ...v, height_cm: num(height), birth_year: num(birthYear), sizes: v.sizes as Record<string, string> } as never);
       setMsg(r.ok ? { ok: true, text: "Stilprofil gespeichert." } : { ok: false, text: r.error });
       if (r.ok) router.refresh();
     });
   }
 
   const section = "space-y-5 border-t border-line pt-8";
+  const setLook = (k: keyof ModelAppearance, val: string | null) => {
+    const next = { ...v.model_appearance } as Record<string, string>;
+    if (val) next[k] = val;
+    else delete next[k];
+    set("model_appearance", next as ModelAppearance);
+  };
+  const isSuggested = (h: string) => HOBBY_SUGGESTIONS.some((s) => s.toLowerCase() === h.toLowerCase());
   return (
     <form onSubmit={submit} className="space-y-10">
-      <section aria-labelledby="sp-styles" className="space-y-4">
+      <section aria-labelledby="sp-about" className="space-y-5">
+        <div>
+          <h2 id="sp-about" className="font-display text-2xl text-ink">Über dich</h2>
+          <p className="mt-1 text-sm text-muted">Alles optional. Macht Kaufideen, Produktsuche, Outfit-Vorschläge und Model-Bilder persönlicher.</p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div>
+            <Label htmlFor="sp-dep">Mode</Label>
+            <Select id="sp-dep" value={v.department ?? ""} onChange={(e) => set("department", (e.target.value || null) as StyleProfileValues["department"])}>
+              <option value="">Keine Angabe</option>
+              {options(DEPARTMENTS).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="sp-year">Geburtsjahr</Label>
+            <Input id="sp-year" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+          </div>
+          <div>
+            <Label htmlFor="sp-job">Beruf</Label>
+            <Input id="sp-job" value={v.occupation ?? ""} maxLength={100} onChange={(e) => set("occupation", e.target.value || null)} />
+          </div>
+        </div>
+        <div>
+          <p className="mb-2 text-sm text-ink">Kleiderordnung bei der Arbeit</p>
+          <Choice label="Kleiderordnung" items={options(DRESS_CODES)} value={v.dress_code} onChange={(x) => set("dress_code", x)} columns={3} />
+        </div>
+        <div className="space-y-3">
+          <p className="text-sm text-ink">Freizeit und Hobbys</p>
+          <Toggles label="Hobbys" items={HOBBY_SUGGESTIONS.map((h) => ({ value: h, label: h }))} value={v.hobbies} onChange={(x) => set("hobbies", x.slice(0, 15))} />
+          <ChipInput
+            ariaLabel="Weitere Hobbys"
+            value={v.hobbies.filter((h) => !isSuggested(h))}
+            onChange={(custom) => set("hobbies", [...v.hobbies.filter(isSuggested), ...custom].slice(0, 15))}
+            max={15}
+            placeholder="Weitere Hobbys eintippen"
+          />
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          <div>
+            <p className="mb-2 text-sm text-ink">Preisniveau</p>
+            <Choice label="Preisniveau" items={options(BUDGET_LEVELS)} value={v.budget_level} onChange={(x) => set("budget_level", x)} />
+          </div>
+          <div>
+            <p className="mb-2 text-sm text-ink">Beim Kauf wichtig</p>
+            <Toggles label="Beim Kauf wichtig" items={SHOPPING_VALUES.map((x) => ({ value: x, label: x }))} value={v.shopping_values} onChange={(x) => set("shopping_values", x.slice(0, 10))} />
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="sp-styles" className={section}>
         <div>
           <h2 id="sp-styles" className="font-display text-2xl text-ink">Stilrichtungen</h2>
           <p className="mt-1 text-sm text-muted">Kombiniere mehrere Richtungen und gewichte sie (höchstens sechs).</p>
@@ -131,6 +197,10 @@ export function StyleProfileForm({ initial, brandSuggestions }: { initial: Style
           ))}
         </div>
         <div>
+          <p className="mb-2 text-sm text-ink">Körperbau</p>
+          <Choice label="Körperbau" items={options(BODY_TYPES)} value={v.body_type} onChange={(x) => set("body_type", x)} columns={3} />
+        </div>
+        <div>
           <Label htmlFor="sp-fitnotes">Proportionen und Passform-Anforderungen</Label>
           <Textarea id="sp-fitnotes" rows={2} maxLength={1000} value={v.fit_notes ?? ""} onChange={(e) => set("fit_notes", e.target.value || null)} placeholder="z. B. lange Arme, breite Schultern, Hosen lieber mit höherem Bund" />
         </div>
@@ -159,6 +229,32 @@ export function StyleProfileForm({ initial, brandSuggestions }: { initial: Style
         <div>
           <Label htmlFor="sp-notes">Was sollte dein Stylist sonst über dich wissen?</Label>
           <Textarea id="sp-notes" rows={3} maxLength={4000} value={v.general_notes ?? ""} onChange={(e) => set("general_notes", e.target.value || null)} placeholder="z. B. trage im Büro selten Krawatte, mag keine großen Logos" />
+        </div>
+      </section>
+
+      <section aria-labelledby="sp-model" className={section}>
+        <div>
+          <h2 id="sp-model" className="font-display text-2xl text-ink">KI-Model in Outfit-Bildern</h2>
+          <p className="mt-1 text-sm text-muted">
+            Ein erfundener Mensch mit ähnlicher Statur und ähnlichem Aussehen – nie ein Abbild von dir. Geht nur beim Erzeugen eines Bilds an Google Gemini,
+            zusammen mit Altersgruppe, Größe und Körperbau.
+          </p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          {([
+            ["skin_tone", "Hautton", SKIN_TONES],
+            ["hair_color", "Haarfarbe", HAIR_COLORS],
+            ["hair_length", "Haarlänge", HAIR_LENGTHS],
+            ["facial_hair", "Bart (nur bei Männern)", FACIAL_HAIR],
+          ] as const).map(([k, label, opts]) => (
+            <div key={k}>
+              <Label htmlFor={`sp-look-${k}`}>{label}</Label>
+              <Select id={`sp-look-${k}`} value={v.model_appearance[k] ?? ""} onChange={(e) => setLook(k, e.target.value || null)}>
+                <option value="">Keine Angabe</option>
+                {options(opts as Record<string, string>).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
+            </div>
+          ))}
         </div>
       </section>
 

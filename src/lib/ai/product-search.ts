@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { beginAiCall, logUsage } from "./client";
+import type { AiFeature } from "./models";
 import { AiError } from "./errors";
 import { WEB_SEARCH_USD_PER_REQUEST } from "./pricing";
 import { PRODUCT_SEARCH_PROMPT_VERSION, PRODUCT_SEARCH_SYSTEM } from "./prompts/product-search";
@@ -18,7 +19,7 @@ import { type FoundProduct, matchSearchUrl, sanitizeProducts } from "@/lib/shopp
 const MAX_SEARCHES = 4;
 const MAX_TURNS = 3;
 
-const reportSchema = z.object({
+export const productReportSchema = z.object({
   products: z
     .array(
       z.object({
@@ -31,11 +32,12 @@ const reportSchema = z.object({
         reason: z.string(),
       }),
     )
-    .max(12),
-  note: z.string().nullable(),
+    // Tolerant: zu viele Treffer werden gekürzt statt die ganze Meldung zu verwerfen
+    .transform((l) => l.slice(0, 12)),
+  note: z.string().nullable().optional().transform((v) => v ?? null),
 });
 
-const REPORT_TOOL: Anthropic.Tool = {
+export const PRODUCT_REPORT_TOOL: Anthropic.Tool = {
   name: "report_products",
   description: "Meldet die gefundenen Produkte. Nur Produktseiten aus den Suchergebnissen, Links exakt wie im Suchergebnis.",
   strict: true,
@@ -76,9 +78,38 @@ export type ProductSearchResult = {
   promptVersion: string;
 };
 
-export async function searchProducts(request: string): Promise<ProductSearchResult> {
-  const { user, client, model } = await beginAiCall("product_search");
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `<anfrage>\n${request}\n</anfrage>` }];
+export async function searchProducts(request: string, profile: string[] = []): Promise<ProductSearchResult> {
+  const profileBlock = profile.length ? `\n<profil>\n${profile.join("\n")}\n</profil>` : "";
+  const run = await runWebSearchReport({
+    feature: "product_search",
+    system: PRODUCT_SEARCH_SYSTEM,
+    content: `<anfrage>\n${request}\n</anfrage>${profileBlock}`,
+    tool: PRODUCT_REPORT_TOOL,
+    schema: productReportSchema,
+    maxSearches: MAX_SEARCHES,
+    nudge: "Melde jetzt die Treffer über report_products (leere Liste, falls nichts Passendes).",
+  });
+  const { products, discarded } = sanitizeProducts(run.data.products, (url) => matchSearchUrl(url, run.seenUrls));
+  return { products, discarded, queries: run.queries, searches: run.searches, note: run.data.note?.slice(0, 400) ?? null, promptVersion: PRODUCT_SEARCH_PROMPT_VERSION };
+}
+
+/**
+ * Gemeinsame Schleife für Websuche + Meldung über ein striktes Tool. Liefert die geprüfte
+ * Meldung und alle URLs, die tatsächlich in Suchergebnissen vorkamen (zum Abgleich der Links).
+ */
+export async function runWebSearchReport<S extends z.ZodType>(opts: {
+  feature: AiFeature;
+  system: string;
+  content: string;
+  tool: Anthropic.Tool;
+  schema: S;
+  maxSearches: number;
+  maxTurns?: number;
+  maxTokens?: number;
+  nudge: string;
+}): Promise<{ data: z.infer<S>; seenUrls: string[]; queries: string[]; searches: number }> {
+  const { user, client, model } = await beginAiCall(opts.feature);
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.content }];
   const seenUrls: string[] = [];
   const queries: string[] = [];
   const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Usage;
@@ -88,18 +119,18 @@ export async function searchProducts(request: string): Promise<ProductSearchResu
   let requestId: string | null = null;
 
   const log = (status: "success" | "error" | "refused") =>
-    logUsage({ userId: user.id, feature: "product_search", model, usage, status, requestId, durationMs: Date.now() - started, extraCostUsd: searches * WEB_SEARCH_USD_PER_REQUEST });
+    logUsage({ userId: user.id, feature: opts.feature, model, usage, status, requestId, durationMs: Date.now() - started, extraCostUsd: searches * WEB_SEARCH_USD_PER_REQUEST });
 
   try {
-    for (let turn = 0; turn < MAX_TURNS; turn++) {
+    for (let turn = 0; turn < (opts.maxTurns ?? MAX_TURNS); turn++) {
       const response = await client.messages.create({
         model,
-        max_tokens: 3000,
-        system: PRODUCT_SEARCH_SYSTEM,
+        max_tokens: opts.maxTokens ?? 3000,
+        system: opts.system,
         messages,
         tools: [
-          { type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES, user_location: { type: "approximate", country: "DE", timezone: "Europe/Berlin" } },
-          REPORT_TOOL,
+          { type: "web_search_20250305", name: "web_search", max_uses: opts.maxSearches, user_location: { type: "approximate", country: "DE", timezone: "Europe/Berlin" } },
+          opts.tool,
         ],
         tool_choice: { type: "auto" },
       });
@@ -125,30 +156,28 @@ export async function searchProducts(request: string): Promise<ProductSearchResu
         await log("refused");
         throw new AiError("refused");
       }
-      const report = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "report_products");
+      const report = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === opts.tool.name);
       if (report) {
-        const parsed = reportSchema.safeParse(report.input);
+        const parsed = opts.schema.safeParse(report.input);
         if (!parsed.success) {
+          console.error(`[${opts.feature}] Meldung ungültig`, parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`));
           await log("error");
           throw new AiError("invalid_output");
         }
-        const { products, discarded } = sanitizeProducts(parsed.data.products, (url) => matchSearchUrl(url, seenUrls));
         await log("success");
-        return { products, discarded, queries, searches, note: parsed.data.note?.slice(0, 400) ?? null, promptVersion: PRODUCT_SEARCH_PROMPT_VERSION };
+        return { data: parsed.data, seenUrls, queries, searches };
       }
 
       // pause_turn: Serverschleife fortsetzen; end_turn ohne Meldung: einmal ausdrücklich um die Meldung bitten
       messages.push({ role: "assistant", content: response.content });
-      if (response.stop_reason !== "pause_turn") {
-        messages.push({ role: "user", content: "Melde jetzt die Treffer über report_products (leere Liste, falls nichts Passendes)." });
-      }
+      if (response.stop_reason !== "pause_turn") messages.push({ role: "user", content: opts.nudge });
     }
   } catch (err) {
     if (err instanceof AiError) throw err;
     await log("error");
     if (err instanceof Anthropic.RateLimitError) throw new AiError("rate_limited");
     if (err instanceof Anthropic.APIError) {
-      console.error("[product-search]", err.status, err.message);
+      console.error(`[${opts.feature}]`, err.status, err.message);
       if (err.status === 400 && /web.?search/i.test(err.message)) {
         throw new AiError("not_configured", "Die Websuche ist im Anthropic-Konto nicht freigeschaltet (Claude Console → Einstellungen → Websuche aktivieren).");
       }

@@ -1,5 +1,6 @@
 import "server-only";
-import { analyzeWardrobe, recommendAdditions, type Recommendation, type WardrobeAnalysis } from "@/lib/shopping/analysis";
+import { analyzeWardrobe, type AnalysisProfile, dataQuality, type Gap, topGaps, type WardrobeAnalysis } from "@/lib/shopping/analysis";
+import { dressCodeFormality, DRESS_CODES, toPersonalProfile } from "@/lib/style/personal";
 import { assessCompatibility, type CompatibilityResult, type WardrobePiece } from "@/lib/shopping/compatibility";
 import type { CandidateInput, WishlistSort } from "@/lib/shopping/schema";
 import { createClient } from "@/lib/supabase/server";
@@ -251,20 +252,25 @@ export async function getBudgetSummary(): Promise<BudgetSummary> {
 
 export type AnalysisView = {
   analysis: WardrobeAnalysis;
-  recommendations: (Recommendation & { categoryId: string | null; subcategoryId: string | null })[];
+  /** Höchstens drei zusammengefasste Hinweise */
+  gaps: Gap[];
+  quality: ReturnType<typeof dataQuality>;
   pieces: Record<string, PieceView>;
-  /** Anzahl ausgeblendeter Empfehlungen */
-  dismissedCount: number;
 };
 
-/** Analyse und Empfehlungen für den angemeldeten Nutzer (ohne KI, kostenlos). */
+/** Schrank-Check für den angemeldeten Nutzer (ohne KI, kostenlos). */
 export async function getWardrobeAnalysis(): Promise<AnalysisView> {
   const supabase = await createClient();
-  const [items, tree, { data: handled }] = await Promise.all([
-    getPickerItems(),
-    getCategoryTree(),
-    supabase.from("shopping_recommendations").select("title, status").in("status", ["dismissed", "wishlisted"]),
-  ]);
+  const [items, { data: style }] = await Promise.all([getPickerItems(), supabase.from("style_preferences").select("*").maybeSingle()]);
+  const row = (style ?? {}) as Record<string, unknown>;
+  const personal = toPersonalProfile(row);
+  const strs = (k: string) => (Array.isArray(row[k]) ? (row[k] as string[]) : []);
+  const profile: AnalysisProfile = {
+    workFormality: dressCodeFormality(personal.dress_code),
+    workLabel: personal.dress_code ? DRESS_CODES[personal.dress_code].label : null,
+    preferredColors: strs("preferred_colors"),
+    dislikedColors: strs("disliked_colors"),
+  };
   const pieces = items.map((i) => ({
     id: i.id,
     name: i.name,
@@ -275,23 +281,9 @@ export async function getWardrobeAnalysis(): Promise<AnalysisView> {
     seasons: i.seasons,
     wear_count: i.wear_count,
   }));
-  const analysis = analyzeWardrobe(pieces);
-  const recs = recommendAdditions(pieces, { dismissed: new Set((handled ?? []).map((h) => h.title as string)) });
-
-  // Kategorie je Bereich: Hauptkategorie mit passendem Standard-Bereich, sonst Unterkategorie
-  const catFor = (slot: string) => {
-    const top = tree.find((c) => c.default_slot === slot);
-    if (top) return { categoryId: top.id, subcategoryId: null };
-    for (const c of tree) {
-      const child = c.children.find((x) => x.default_slot === slot);
-      if (child) return { categoryId: c.id, subcategoryId: child.id };
-    }
-    return { categoryId: null, subcategoryId: null };
-  };
-  const recommendations = recs.map((r) => ({ ...r, ...catFor(r.slot) }));
-
-  const ids = new Set([...recommendations.flatMap((r) => r.examples.flat()), ...analysis.overlaps.flatMap((o) => o.ids)]);
+  const analysis = analyzeWardrobe(pieces, profile);
+  const ids = new Set(analysis.overlaps.flatMap((o) => o.ids));
   const view: Record<string, PieceView> = {};
   for (const i of items) if (ids.has(i.id)) view[i.id] = { id: i.id, name: i.name, brand: i.brand, imageUrl: i.imageUrl };
-  return { analysis, recommendations, pieces: view, dismissedCount: (handled ?? []).filter((h) => h.status === "dismissed").length };
+  return { analysis, gaps: topGaps(analysis.gaps), quality: dataQuality(pieces), pieces: view };
 }

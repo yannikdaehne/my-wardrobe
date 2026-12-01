@@ -5,7 +5,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { isAiConfigured } from "@/lib/ai/client";
 import { requireUser } from "@/lib/auth";
 import { getFacets } from "@/lib/db/wardrobe";
+import { toPersonalProfile } from "@/lib/style/personal";
 import { createClient } from "@/lib/supabase/server";
+import { ButtonLink } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Stilprofil" };
 
@@ -25,7 +27,9 @@ export default async function StyleProfilePage() {
   ]);
   const p = (profile ?? {}) as Record<string, unknown>;
   const arr = (k: string) => (Array.isArray(p[k]) ? (p[k] as string[]) : []);
+  const personal = toPersonalProfile(p);
   const initial: StyleProfileValues = {
+    ...personal,
     style_weights: (p.style_weights as StyleProfileValues["style_weights"]) ?? {},
     preferred_colors: arr("preferred_colors"),
     disliked_colors: arr("disliked_colors"),
@@ -45,7 +49,8 @@ export default async function StyleProfilePage() {
       <PageHeader
         eyebrow="Persönlich"
         title="Stilprofil"
-        description="Deine Vorlieben, Maße und Stilrichtungen – Grundlage für Outfit-Vorschläge und später für Kaufempfehlungen."
+        description="Wer du bist, was du magst und was du brauchst – Grundlage für Outfit-Vorschläge, Kaufideen, Produktsuche und Outfit-Bilder."
+        actions={<ButtonLink href="/welcome?again=1" variant="secondary" size="sm">Fragenkatalog erneut durchgehen</ButtonLink>}
       />
       <div className="grid gap-16 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <StyleProfileForm initial={initial} brandSuggestions={(facets.brands ?? []).map((b) => b.value)} />

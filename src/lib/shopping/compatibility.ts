@@ -203,3 +203,32 @@ export function scoreLabel(score: number | null): string {
   if (score >= 25) return "Eingeschränkt kombinierbar";
   return "Passt kaum zum Schrank";
 }
+
+export type Verdict = "buy" | "consider" | "skip" | "unknown";
+export const VERDICT_LABEL: Record<Verdict, string> = { buy: "Kaufen", consider: "Überlegen", skip: "Eher nicht", unknown: "Nicht bewertbar" };
+
+/**
+ * Klares Urteil statt Punktzahl: aus Kombinierbarkeit, Dopplungen und (falls bekannt) freiem Budget.
+ * Unbekannter Preis oder unbekanntes Budget fließen nicht ein (nie als 0 gewertet).
+ */
+export function purchaseVerdict(
+  a: Pick<CompatibilityResult, "score" | "combinations" | "similarIds">,
+  money: { price: number | null; budgetLeft: number | null } = { price: null, budgetLeft: null },
+): { verdict: Verdict; reasons: string[] } {
+  if (a.score == null || a.combinations == null) return { verdict: "unknown", reasons: ["Ohne Kategorie lässt sich nicht berechnen, womit das Teil kombinierbar ist."] };
+  const reasons: string[] = [];
+  const n = a.combinations;
+  reasons.push(n === 0 ? "Ergibt mit deinem Schrank noch kein vollständiges Outfit" : `Ergibt ${n === 1 ? "1 neues Outfit" : `${n} neue Outfits`}`);
+  const similar = a.similarIds.length;
+  reasons.push(similar === 0 ? "Nichts sehr Ähnliches im Schrank" : `Du hast schon ${similar === 1 ? "ein sehr ähnliches Teil" : `${similar} sehr ähnliche Teile`}`);
+
+  let verdict: Verdict = similar >= 2 || a.score < 30 ? "skip" : a.score >= 60 && similar === 0 ? "buy" : "consider";
+  if (money.price != null && money.budgetLeft != null) {
+    const eur = (v: number) => `${Math.round(v)} €`;
+    if (money.price > money.budgetLeft) {
+      reasons.push(`${eur(money.price)} übersteigt dein freies Budget (${eur(Math.max(0, money.budgetLeft))})`);
+      if (verdict === "buy") verdict = "consider";
+    } else reasons.push(`${eur(money.price)} passt ins Budget`);
+  }
+  return { verdict, reasons: reasons.slice(0, 3) };
+}

@@ -36,16 +36,22 @@ export async function generateOutfitsAction(input: GeneratorRequest): Promise<Ge
 
 const suggestionSchema = z.object({
   items: z.array(z.object({ itemId: z.uuid(), slot: z.enum(SLOT_KEYS) })).min(2).max(12),
-  modelType: z.enum(["male", "female"]),
 });
 
 export async function visualizeSuggestionAction(input: z.input<typeof suggestionSchema>): Promise<{ ok: true; path: string; url: string | null } | { ok: false; error: string }> {
   await requireUser();
   const p = suggestionSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Ungültige Anfrage." };
-  const { visualizeSuggestion } = await import("@/lib/ai/outfit-visualization");
+  const [{ visualizeSuggestion }, { getDefaultModelType }, { MODEL_TYPE_MISSING }] = await Promise.all([
+    import("@/lib/ai/outfit-visualization"),
+    import("@/lib/db/style"),
+    import("@/lib/style/personal"),
+  ]);
+  // Model (Mann/Frau) aus dem Stilprofil, nie vom Client
+  const modelType = await getDefaultModelType();
+  if (!modelType) return { ok: false, error: MODEL_TYPE_MISSING };
   try {
-    return { ok: true, ...(await visualizeSuggestion(p.data.items, p.data.modelType)) };
+    return { ok: true, ...(await visualizeSuggestion(p.data.items, modelType)) };
   } catch (err) {
     if (err instanceof AiError) return { ok: false, error: err.message };
     console.error("[generator/visualize]", err);

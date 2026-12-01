@@ -210,6 +210,23 @@ await rejects(
 );
 console.log("✓ Stilprofil: Maße/Größen speicherbar und privat");
 
+await as(A, () => db.query(
+  `update public.style_preferences set department = 'men', birth_year = 1994, body_type = 'athletic', occupation = 'Berater',
+     dress_code = 'business_casual', hobbies = '{Wandern,Golf}', budget_level = 'mid', shopping_values = '{Langlebigkeit}',
+     model_appearance = '{"skin_tone":"light"}' where user_id = $1`, [A]));
+await as(A, () => db.query(`update public.user_settings set onboarding_completed_at = now() where user_id = $1`, [A]));
+r = await as(B, () => one(`select count(*) as n from public.style_preferences where birth_year is not null or department is not null`));
+assert.equal(Number(r.n), 0);
+await rejects(
+  as(A, () => db.query(`update public.style_preferences set body_type = 'riesig' where user_id = $1`, [A])),
+  "Persönliches Profil: unbekannter Körperbau abgewiesen",
+);
+await rejects(
+  as(A, () => db.query(`update public.style_preferences set model_appearance = '[]' where user_id = $1`, [A])),
+  "Persönliches Profil: Model-Aussehen muss ein Objekt sein",
+);
+console.log("✓ Persönliches Profil: speicherbar, privat, nur gültige Werte");
+
 await as(A, () => db.query(`update public.user_settings set home_location_name = 'Hamburg', home_latitude = 53.55, home_longitude = 9.99, home_timezone = 'Europe/Berlin' where user_id = $1`, [A]));
 r = await as(B, () => one(`select count(*) as n from public.user_settings where home_latitude is not null`));
 assert.equal(Number(r.n), 0);

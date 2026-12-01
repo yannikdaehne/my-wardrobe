@@ -26,9 +26,27 @@ const all = [summer, office, winter, laundry];
 const day = (date: string, temperature: number | null, extra: Partial<DayContext> = {}): DayContext => ({ date, temperature, wet: false, season: "winter", ...extra });
 
 describe("outfitTempRange", () => {
-  it("nimmt die Schnittmenge der Teile", () => {
-    expect(outfitTempRange(winter, items)).toEqual({ min: 8, max: 12 });
+  it("Kälte: das wärmste Teil am Oberkörper zählt (Lagen), Wärme: Schnittmenge", () => {
+    expect(outfitTempRange(winter, items)).toEqual({ min: -15, max: 12 });
     expect(outfitTempRange(office, items)).toEqual({ min: 8, max: 26 });
+  });
+  it("Sommerteile an Beinen und Füßen begrenzen trotzdem", () => {
+    expect(outfitTempRange(summer, items)).toEqual({ min: 20, max: 35 });
+    expect(outfitTempRange(outfit("x", ["coat", "shorts"]), items).min).toBe(20);
+  });
+  it("Strickpullover 5–16 °C unter einem Mantel passt bei −1 °C", () => {
+    const m = new Map(items);
+    m.set("zip", item("zip", "mid_layer", { temp_min_c: 5, temp_max_c: 16 }));
+    m.set("sneaker", item("sneaker", "shoes", { temp_min_c: 5, temp_max_c: 25 }));
+    m.set("parka", item("parka", "outerwear", { temp_min_c: -10, temp_max_c: 10 }));
+    const withCoat = outfit("a", ["shirt", "zip", "chino", "sneaker", "parka"]);
+    expect(scoreOutfit(withCoat, m, day("2026-12-01", -1))).not.toBeNull();
+    // Ohne Mantel: streng ausgeschlossen, aber als Rückfall mit Hinweis angeboten
+    const noCoat = outfit("b", ["shirt", "zip", "chino", "sneaker"]);
+    expect(scoreOutfit(noCoat, m, day("2026-12-01", -1))).toBeNull();
+    const [fallback] = suggestForDay([noCoat], m, day("2026-12-01", -1));
+    expect(fallback.outfitId).toBe("b");
+    expect(fallback.warnings.join(" ")).toMatch(/zu kühl – eine warme Jacke/);
   });
 });
 

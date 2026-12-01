@@ -2,6 +2,134 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.0] – 2026-12-01 – Passendes Teil finden
+### Hinzugefügt
+- **Passendes Teil finden** (Shopping-Assistent, unter „Outfit zusammenstellen“): Art wählen – allgemein (z. B. „Schuhe“)
+  oder genau (z. B. „Loafer“) –, optional Anlass/Stil als Freitext und ein Höchstpreis. Die KI sucht passende Produkte
+  nach Stilprofil, Beschreibung (hat Vorrang) und vorhandenem Schrank (`piece-search@1`, Haiku + Websuche, höchstens
+  6 Suchen, ca. 0,05 USD). Jede Produktseite wird wie beim Outfit auf Lieferbarkeit und Größe aus dem Stilprofil geprüft;
+  bis zu 5 Vorschläge mit „Merken“, „Prüfen“ und Link. Ergebnis 7 Tage gespeichert, erneutes Öffnen kostenlos.
+- **Ergebnisfenster mit Bildern:** Nach der Suche öffnet sich ein Fenster mit Produktkarten (Bild, Marke, Name, Preis,
+  Lieferbarkeit, Begründung, „Merken“/„Prüfen“/„Shop“); unter der Suche bleibt eine Zeile mit Miniaturen und
+  „Ergebnisse ansehen“. Produktbilder lädt der Server (SSRF-geschützt), verkleinert sie und legt sie privat unter
+  `<user>/shopping/thumb-<uuid>.jpg` ab – fremde Bilder direkt einzubinden verbietet die CSP. Aufräum-Job nach 8 Tagen,
+  bei „Neu suchen“ sofort.
+- **Seriösere Treffer:** Stilbegriffe aus Profil/Beschreibung („Old Money“, „Quiet Luxury“, „Preppy“ …) werden nicht mehr
+  als Suchwort verwendet, sondern in konkrete Merkmale und Marken übersetzt; bekannte Marken und etablierte Händler
+  bevorzugt (`piece-search@3`, `outfit-shop@7`). Shops, die nach einem Trend-Schlagwort benannt sind (z. B.
+  „wearoldmoney.com“), verwirft die App; Angebote mit Schlagwort im Produktnamen rücken nach hinten. Begründungen nennen
+  Farbe und Material nur noch, wenn sie im Produktnamen oder Suchergebnis stehen (im Test stand „Braun“ bei einem roten Schuh).
+- **Preis von der Produktseite:** Die Prüfung liest auch den Preis (in der gewünschten Größe, sonst das günstigste
+  lieferbare Angebot). Er ersetzt den ungeprüften Preis aus dem Suchergebnis, und das Budget wird damit erneut geprüft.
+### Geändert
+- Meldung der Produktsuche (`report_products`) wird bei zu vielen Treffern gekürzt statt verworfen.
+- **Prüfbare Shops bevorzugen:** Nach jeder Prüfung zählt die App je Shop, ob Lieferbarkeit/Größe auswertbar war oder der
+  Shop blockiert (je Nutzer in `analysis_cache`, Feature `shop_hosts`; Startwerte aus Live-Tests). Teil- und Outfit-Suche
+  bekommen daraus einen `<shops>`-Hinweis (bevorzugen/meiden). Die Teil-Suche nutzt bis zu 8 Suchen und prüft bis zu
+  12 Kandidaten (`piece-search@2`, `outfit-shop@6`).
+
+## [0.14.1] – 2026-12-01 – Wetter und Lagen
+### Behoben
+- **Outfit des Tages bei Kälte:** Der Temperaturbereich eines Outfits war die Schnittmenge aller Teile – ein Strickpullover
+  „5–16 °C“ machte so auch ein Outfit mit Wintermantel bei −1 °C ungeeignet. Jetzt zählt für die Untergrenze das wärmste
+  Teil am Oberkörper (Lagen werden übereinander getragen); Hosen, Schuhe und Accessoires begrenzen nur als ausgesprochene
+  Sommerteile (Untergrenze ab 15 °C, z. B. Shorts, Sandalen).
+- Passt bei diesem Wetter gar kein Outfit, zeigt das Outfit des Tages trotzdem das bestmögliche – mit Hinweis
+  („Für −1 °C eigentlich zu kühl – eine warme Jacke oder einen Mantel ergänzen“). Die automatische Wochenplanung bleibt streng.
+### Geändert
+- **Temperaturangaben neuer Teile** (`item-analysis@3`): Bereich inklusive üblicher Lagen darüber – Hemden, Pullover,
+  Hosen gehen unter Jacke/Mantel auch im Winter; nur Jacken/Mäntel und Sommerteile haben enge Bereiche. Bestehende Teile
+  behalten ihre Werte (im Formular änderbar).
+
+## [0.14.0] – 2026-11-30 – Outfit zusammenstellen (am Model, mit Produktlinks)
+### Hinzugefügt
+- **Auswahlfenster wie im Kleiderschrank:** „Kleidungsstück auswählen“ öffnet ein Fenster mit Bilderraster, Suche und
+  Bereichsfiltern; bis zu 4 Teile antippen, „Übernehmen“. Gemeinsamer `Dialog` hat dafür die Größe `xl`.
+- **Model-Bilder vergrößern:** Klick auf ein Model-Bild öffnet es im Vollbild (Generator, Outfit-Detail, Shopping-Ergebnis);
+  auf den Outfit-Kacheln über einen kleinen Vergrößern-Knopf, damit der Klick auf die Kachel weiter das Outfit öffnet.
+  Schließen per Kreuz, Escape oder Klick daneben (`ImageLightbox`, natives `<dialog>`).
+- **Verfügbarkeit und Größe geprüft:** Jede gefundene Produktseite wird vor der Anzeige abgerufen (SSRF-geschützt) und
+  anhand ihrer strukturierten Daten (Schema.org Product/Offer, bei Shopify-Shops zusätzlich das Produkt-JSON) geprüft:
+  Seite erreichbar und wirklich ein Produkt, lieferbar, und in der Größe aus dem Stilprofil (Oberteile, Hemden, Sakko/Jacke,
+  Hosen, Schuhe) vorrätig. Ausverkauftes, entfernte Seiten und fehlende Größen fallen weg; Bestätigtes steht vorn, mit
+  Hinweis „In Größe 52 lieferbar“. Shops mit Bot-Schutz sind nicht prüfbar und werden so gekennzeichnet. Die Suche
+  meldet dafür 4–6 Kandidaten je Teil (`outfit-shop@5`). Live-Test: `LIVE=1 STOCK_URLS="URL|Größe,…" npx vitest run tests/live/stock-check.test.ts`.
+- **Model aus dem Stilprofil (überall):** keine Auswahl Mann/Frau mehr – weder im Shopping-Assistenten noch im
+  Outfit-Generator oder auf der Outfit-Detailseite. Alle Bild-Aktionen leiten das Model serverseitig aus der Mode-Abteilung ab. Bei
+  „Beides“ oder ohne Angabe gibt es einen Hinweis mit Link zum Stilprofil (Outfit und Links entstehen trotzdem).
+- **„Outfit auf die Wunschliste“:** merkt mit einem Klick je neuem Teil das Hauptprodukt (das im Bild, sonst den ersten
+  Treffer) mit Kategorie, Farbe, Preis und Link. Daten kommen aus dem gespeicherten Ergebnis; schon gemerkte Links werden
+  nicht doppelt angelegt („5 waren schon drauf“).
+- **Freie Beschreibung statt Anlass:** Feld „Wofür soll das Outfit sein?“ (bis 300 Zeichen). Die KI kombiniert sie mit
+  dem Stilprofil; bei Widerspruch hat die Beschreibung für dieses Outfit Vorrang (auch bei sonst unbeliebten Farben und
+  anderer Jahreszeit). Feste Regeln (echte Links, Budget, erlaubte Arten) bleiben (`outfit-shop@4`).
+- **Ganz neues Outfit:** Ohne ausgewähltes Teil stellt der Assistent ein vollständiges Outfit (3–6 Teile) nach
+  Stilprofil und Beschreibung zusammen – geprüft: mindestens Oberteil, Hose (oder Anzug/Kleid) und Schuhe (`outfit-shop@3`).
+- **Mehrere eigene Teile** (bis zu 4) als Ausgangspunkt; neue Teile werden nie in deren Bereichen vorgeschlagen.
+  Reicht wenig (z. B. nur Schuhe), plant die KI nur das Nötige (1–5 neue Teile).
+- **Budget für das Outfit:** Obergrenze für alle neuen Teile zusammen. Die KI verteilt sie als Preisgrenze je Teil
+  (geprüft: jede Grenze gesetzt, Summe im Budget); die Suche meldet nur Treffer darunter, zu teure Treffer (> +10 %)
+  fallen heraus, Treffer ohne Preis bleiben hinten. Gesamtpreis wird gegen das Budget angezeigt.
+- **Alternativen eingeklappt:** je neuem Teil ein Produkt sichtbar (das im Bild), weitere unter „n Alternativen“.
+- **Kompakte Seite:** Auswahl und Einstellungen in zwei Zeilen; „Was dir fehlt“, „Lohnt sich dieser Kauf?“ und
+  „Schrank-Check“ als einklappbare Zeilen mit Kurzinfo (öffnet sich automatisch bei „Prüfen“).
+- **Bild am KI-Model:** Nach dem Zusammenstellen wird das Outfit automatisch als Model-Bild erzeugt (Gemini, ca.
+  0,03 USD; Mann/Frau wählbar, aus dem Profil vorbelegt). Vorlagen: Foto des eigenen Teils und je neuem Teil das
+  Produktfoto des ersten abrufbaren Treffers (Abruf über den SSRF-geschützten Fetcher, nicht gespeichert); sonst
+  nach Beschreibung. Das gezeigte Produkt ist in der Liste mit „Im Bild“ markiert. Bild liegt unter `<user>/shopping/`
+  und wird vom Aufräum-Job nach 8 Tagen entfernt (bzw. sofort, wenn es ersetzt wird).
+- **Outfit zu einem Teil:** eigenes Teil wählen (optional Anlass) → die KI plant nach dem Stilprofil ein Outfit aus
+  2–5 NEUEN Teilen und sucht je Teil 1–3 konkrete Produkte mit Link (Shop, Preis laut Suche, „Merken“, „Prüfen“,
+  „Zum Shop“), dazu Gesamtpreis ab X €. Zwei Schritte: Planen (`outfit_shopping`, Opus, strukturiert, geprüft: nichts
+  im Bereich des gewählten Teils, keine doppelten Bereiche, keine unbeliebten Farben, nichts, was schon im Schrank ist)
+  und Suchen (`outfit_shopping_search`, Haiku + Websuche, höchstens 8 Suchen, nur Links aus den Suchergebnissen).
+  Ca. 0,10 USD; Ergebnis 7 Tage gespeichert, beim erneuten Öffnen kostenlos; „Anderer Vorschlag“ plant neu.
+### Behoben (beim Live-Test)
+- Meldung der Produktsuche wurde bei zu vielen Treffern komplett verworfen → wird jetzt gekürzt; Fehlerursachen werden protokolliert.
+- Sakko/Blazer und Mantel im selben Outfit galten als „zwei Teile im selben Bereich“ und kosteten einen zweiten Planungsversuch → erlaubt.
+### Geändert
+- Ersetzt „Passendes zu einem Teil“ (nur vorhandene Teile + allgemeine Idee); „Passendes dazu kaufen“ in der
+  Detailansicht führt jetzt hierher. Die Websuche-Schleife ist als `runWebSearchReport` gemeinsam genutzt.
+
+## [0.13.0] – 2026-11-30 – Shopping-Assistent neu aufgebaut
+### Hinzugefügt
+- **Passendes zu einem Teil:** Teil wählen (oder in der Detailansicht „Passendes dazu kaufen“) → je Bereich passende
+  vorhandene Teile; fehlt etwas, eine konkrete Kaufidee (Art, Farbe, Formalität und Jahreszeit des Teils) mit gezählten
+  Outfits. Produktsuche „passend zu“ diesem Teil (Beschreibung kommt aus der Datenbank, nicht aus Freitext).
+- **Was dir fehlt:** Grundgarderobe aus festen Regeln (Mode-Abteilung, Kleiderordnung, Stilrichtungen, Hobbys,
+  Farben) und Abgleich mit dem Schrank („7 von 20 Grundteilen“). Nach Jahreszeit gefiltert: aktuelle Saison plus die
+  kommende ab ca. 7 Wochen vorher; Rest unter „Für später“. Teile ohne Unterkategorie werden am Namen erkannt.
+- **Optional KI-Anpassung** der Grundgarderobe an Beruf, Hobbys und Notizen (`capsule@1`, Haiku, ca. 0,01 USD,
+  einmalig; Ergebnis gespeichert, „veraltet“ bei Profiländerung; nur bekannte Arten/Schlüssel, keine unbeliebten Farben).
+- **Kauf-Urteil** in der Kaufberatung: Kaufen / Überlegen / Eher nicht mit Gründen (Outfits, Dopplungen, Budget);
+  Punktzahl nur noch als Detail.
+- **Gespeicherte Produktsuche:** Treffer 7 Tage gespeichert, beim Öffnen kostenlos angezeigt, „Neu suchen“ bei Bedarf.
+### Geändert
+- Seite in vier Bereiche gegliedert; Merkliste und freies Budget oben rechts. Die bisherige Kleiderschrank-Analyse ist
+  als einklappbarer **Schrank-Check** mit höchstens drei zusammengefassten Hinweisen und einem Hinweis auf fehlende
+  Angaben (Formalität, Jahreszeit, Farbe) erhalten. Die alten allgemeinen Empfehlungen („Oberteil in Weiß, leger“) entfallen.
+
+## [0.12.0] – 2026-11-30 – Persönliches Stilprofil & Fragenkatalog
+### Hinzugefügt
+- **Fragenkatalog nach der Registrierung** (`/welcome`): acht kurze, überspringbare Fragen zum Durchklicken – Mode
+  (Herren/Damen/beides), Geburtsjahr, Körpergröße und Körperbau, Beruf und Kleiderordnung, Hobbys, Stilrichtungen und
+  Farben, Preisniveau und Kaufkriterien, Aussehen des KI-Models. Erscheint einmalig (auch für bestehende Konten), lässt
+  sich im Stilprofil erneut durchgehen. Button-Leiste bleibt auf dem iPhone sichtbar.
+- **Stilprofil:** neue Abschnitte „Über dich“ und „KI-Model in Outfit-Bildern“; alle Angaben jederzeit änderbar.
+- Neue Migration `20261130000007_personal_profile.sql` (Spalten in `style_preferences`, `onboarding_completed_at` in
+  `user_settings`).
+### Geändert
+- **Kaufideen** (ohne KI): Lücken für den Arbeitsalltag laut Kleiderordnung, Empfehlungen auf diesem Formalitätsniveau,
+  Lieblingsfarben leicht bevorzugt, unbeliebte Farben ausgeschlossen – mit Begründung im Text.
+- **Produktsuche** (Prompt `product-search@3`): Abteilung aus dem Profil statt fest „Herrenmode“; Altersgruppe, Körperbau,
+  Passform, Größen, Arbeitsalltag, passende Hobbys, Preisniveau, Kaufkriterien, Lieblingsmarken/-shops und unbeliebte
+  Farben als getrennter `<profil>`-Block.
+- **Outfit-Generator und Stylist** kennen Altersgruppe, Figur, Beruf/Kleiderordnung, Hobbys, Preisniveau und Passform.
+- **Outfit am KI-Model:** Model mit ähnlichem Alter, Größe, Körperbau, Hautton, Haaren und Bart; Mann/Frau ist aus der
+  Mode-Abteilung voreingestellt. Weiterhin ein erfundener, nicht identifizierbarer Mensch.
+### Datenschutz
+- Weitergegeben wird nur die Altersgruppe (Jahrzehnt), nie das Geburtsjahr; Aussehen nur beim Erzeugen eines Model-Bilds.
+
 ## [0.11.0] – 2026-11-30 – Phase 6, Teil 1: Sicherheit & Feinschliff
 ### Hinzugefügt
 - **Content-Security-Policy** mit Nonce je Anfrage im Proxy; Theme-Skript erhält die Nonce. Alle Seiten werden dadurch

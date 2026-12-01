@@ -21,8 +21,8 @@ PostgreSQL (Supabase). Migrationen: `supabase/migrations/`. Prüfung ohne Docker
 |---|---|---|
 | `auth.users` | Supabase-Nutzer (entspricht „users“) | – |
 | `user_profiles` | Persönliches Profil, Maße | Größe, Gewicht (optional), Proportionen, Passform-Anforderungen, `sizes` (JSON), Schuhgröße, Standort |
-| `user_settings` | Einstellungen | Sprache, Theme, Währung, KI an/aus, **KI-Kostenlimit (USD)**, Wetter, Standortfreigabe, Heimatort (Name, gerundete Koordinaten, Zeitzone – Migration 0006) |
-| `style_preferences` | Stilprofil (1:1) | Bevorzugte/unerwünschte Farben, Materialien, Marken, Shops, Passformen, **gewichtete Stilrichtungen** (`style_weights`), Anlässe |
+| `user_settings` | Einstellungen | Sprache, Theme, Währung, KI an/aus, **KI-Kostenlimit (USD)**, Wetter, Standortfreigabe, Heimatort (Name, gerundete Koordinaten, Zeitzone – Migration 0006), `onboarding_completed_at` (Fragenkatalog erledigt/übersprungen – 0007) |
+| `style_preferences` | Stilprofil (1:1) | Bevorzugte/unerwünschte Farben, Materialien, Marken, Shops, Passformen, **gewichtete Stilrichtungen** (`style_weights`), Anlässe, Maße/Größen (0005); persönliches Profil (0007): `department` (men/women/all), `birth_year`, `body_type`, `occupation`, `dress_code`, `hobbies`, `budget_level`, `shopping_values`, `model_appearance` (JSON: Hautton, Haarfarbe/-länge, Bart) |
 | `learned_preferences` | Aus Feedback abgeleitete Präferenzen | `kind`, `statement`, `weight` (−1…1), `confidence`, `evidence_count`, `is_active`, `user_edited` – einsehbar/korrigierbar/löschbar |
 | `categories` | Hierarchische Kategorien | `user_id NULL` = System (10 Haupt-, 41 Unterkategorien), eigene Kategorien mit `user_id`; `default_slot` für Outfits |
 | `clothing_items` | Kleidungsstücke | Alle Felder aus Anforderung 6.3; `status`, `wear_count`, `last_worn_on`, `ai_metadata` (Konfidenz je Feld), `search_vector` (Volltext, Trigger), `product_url_normalized` (Duplikate) |

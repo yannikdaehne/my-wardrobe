@@ -6,6 +6,7 @@ import { signImagePaths, WARDROBE_BUCKET } from "@/lib/db/images";
 import { IMAGE_COLUMNS, type ImageRow, pickImagePath } from "@/lib/db/image-variants";
 import type { Slot } from "@/lib/outfits/slots";
 import { buildVisualizationPrompt, type ModelType, type VisualizationPiece } from "@/lib/outfits/visualization";
+import { modelAppearanceText, toPersonalProfile } from "@/lib/style/personal";
 import { createClient } from "@/lib/supabase/server";
 import { beginImageCall, logImageUsage } from "./client";
 import { AiError } from "./errors";
@@ -37,6 +38,27 @@ type ItemRow = {
 export const generatedPrefix = (userId: string) => `${userId}/generated/`;
 const outfitPrefix = (userId: string, outfitId: string) => `${userId}/outfits/${outfitId}/`;
 
+/** Neues Teil, das (noch) nicht im Schrank ist – z. B. aus „Outfit zu einem Teil“. */
+export type VirtualPiece = {
+  slot: Slot;
+  /** Kurze Beschreibung, z. B. „Chino, schmal geschnitten – Baumwolle, knöchellang“ */
+  name: string;
+  color: string | null;
+  /** Produktfoto als Vorlage (optional) */
+  reference: Buffer | null;
+};
+
+const toReference = async (buf: Buffer): Promise<ReferenceImage> => ({
+  mimeType: "image/jpeg",
+  data: (
+    await sharp(buf, { limitInputPixels: 40_000_000 })
+      .flatten({ background: "#ffffff" })
+      .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 85 })
+      .toBuffer()
+  ).toString("base64"),
+});
+
 /**
  * Kern: erzeugt ein Foto eines KI-Models, das genau diese Teile trägt (Google Gemini).
  * Ablauf wie bei allen KI-Funktionen: Anmeldung → Kostenlimit → Ratenlimit → Aufruf → Protokoll.
@@ -45,19 +67,23 @@ async function renderOutfitImage(
   supabase: SupabaseClient,
   entries: { itemId: string; slot: Slot }[],
   modelType: ModelType,
+  virtual: VirtualPiece[] = [],
 ): Promise<{ userId: string; jpeg: Buffer; model: string }> {
-  if (entries.length < 2) throw new AiError("invalid_output", "Das Outfit braucht mindestens zwei Teile.");
-  const { data } = await supabase
-    .from("clothing_items")
-    .select(`id, name, primary_color, color_shade, pattern, materials, fit, status, clothing_images(${IMAGE_COLUMNS})`)
-    .in("id", entries.map((e) => e.itemId));
+  if (entries.length + virtual.length < 2) throw new AiError("invalid_output", "Das Outfit braucht mindestens zwei Teile.");
+  const { data } = entries.length
+    ? await supabase
+        .from("clothing_items")
+        .select(`id, name, primary_color, color_shade, pattern, materials, fit, status, clothing_images(${IMAGE_COLUMNS})`)
+        .in("id", entries.map((e) => e.itemId))
+    : { data: [] };
   const byId = new Map(((data ?? []) as unknown as ItemRow[]).map((r) => [r.id, r]));
   // Nur eigene, existierende Teile (RLS) – nichts Fremdes oder Erfundenes an den Bilddienst
   if (entries.some((e) => !byId.has(e.itemId))) throw new AiError("invalid_output", "Mindestens ein Teil existiert nicht mehr.");
 
   // Vor dem kostenpflichtigen Teil: Schlüssel, Limit, Ratenlimit prüfen
   const { user, apiKey, model } = await beginImageCall("outfit_visualization");
-  const { data: profile } = await supabase.from("style_preferences").select("height_cm").maybeSingle();
+  const { data: profile } = await supabase.from("style_preferences").select("height_cm, birth_year, body_type, model_appearance").maybeSingle();
+  const personal = toPersonalProfile(profile as Record<string, unknown> | null);
 
   const references: ReferenceImage[] = [];
   const pieces: VisualizationPiece[] = [];
@@ -68,12 +94,7 @@ async function renderOutfitImage(
     if (path && references.length < MAX_REFERENCES) {
       const { data: blob } = await supabase.storage.from(WARDROBE_BUCKET).download(path);
       if (blob) {
-        const jpeg = await sharp(Buffer.from(await blob.arrayBuffer()))
-          .flatten({ background: "#ffffff" })
-          .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
-          .jpeg({ quality: 85 })
-          .toBuffer();
-        references.push({ mimeType: "image/jpeg", data: jpeg.toString("base64") });
+        references.push(await toReference(Buffer.from(await blob.arrayBuffer())));
         imageIndex = references.length;
       }
     }
@@ -88,8 +109,20 @@ async function renderOutfitImage(
       imageIndex,
     });
   }
+  for (const v of virtual) {
+    let imageIndex: number | null = null;
+    if (v.reference && references.length < MAX_REFERENCES) {
+      try {
+        references.push(await toReference(v.reference));
+        imageIndex = references.length;
+      } catch {
+        /* kein verwertbares Bild – Beschreibung genügt */
+      }
+    }
+    pieces.push({ slot: v.slot, name: v.name, primary_color: v.color, color_shade: null, pattern: null, materials: [], fit: null, imageIndex });
+  }
 
-  const prompt = buildVisualizationPrompt(pieces, { modelType, heightCm: (profile?.height_cm as number | null) ?? null });
+  const prompt = buildVisualizationPrompt(pieces, { modelType, heightCm: personal.height_cm, appearance: modelAppearanceText(personal, modelType) });
   const started = Date.now();
   let result;
   try {
@@ -177,4 +210,21 @@ export async function discardGenerated(userId: string, paths: string[]) {
   if (!own.length) return;
   const supabase = await createClient();
   await supabase.storage.from(WARDROBE_BUCKET).remove(own);
+}
+
+/**
+ * Model-Bild für „Outfit zu einem Teil“: eigenes Teil (mit Foto) plus neue Teile
+ * (mit Produktfoto, falls abrufbar, sonst nach Beschreibung). Ablage unter <user>/shopping/.
+ */
+export async function visualizeShopOutfit(
+  anchors: { itemId: string; slot: Slot }[],
+  virtual: VirtualPiece[],
+  modelType: ModelType,
+): Promise<{ path: string; url: string | null; model: string }> {
+  const supabase = await createClient();
+  const { userId, jpeg, model } = await renderOutfitImage(supabase, anchors, modelType, virtual);
+  const path = `${userId}/shopping/outfit-${randomUUID()}.jpg`;
+  await upload(supabase, path, jpeg);
+  const url = (await signImagePaths(supabase, [path])).get(path) ?? null;
+  return { path, url, model };
 }

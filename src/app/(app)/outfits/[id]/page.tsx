@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { OutfitActions } from "@/components/outfits/outfit-actions";
 import { OutfitCollage } from "@/components/outfits/outfit-collage";
 import { OutfitModelView } from "@/components/outfits/outfit-model-view";
+import { getDefaultModelType } from "@/lib/db/style";
 import { isImageAiConfigured } from "@/lib/ai/client";
 import { estimateImageCostUsd } from "@/lib/ai/pricing";
 import { modelForFeature } from "@/lib/ai/models";
@@ -60,7 +61,7 @@ export default async function OutfitDetailPage({ params }: PageProps<"/outfits/[
               outfitId={o.id}
               imageUrl={visUrl}
               current={isVisualizationCurrent(vis?.itemIds, o.items.map((i) => i.itemId))}
-              savedModelType={vis?.modelType ?? null}
+              defaultModelType={await getDefaultModelType()}
               configured={isImageAiConfigured()}
               costUsd={estimateImageCostUsd(modelForFeature("outfit_visualization"))}
             />

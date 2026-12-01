@@ -45,7 +45,7 @@ export function matchSearchUrl(url: string, seen: readonly string[]): string | n
 }
 
 /** Bereinigt die Meldung: nur belegte Links, keine Dubletten, Texte gekürzt, Preise plausibel. */
-export function sanitizeProducts(list: ReportedProduct[], resolve: (url: string) => string | null): { products: FoundProduct[]; discarded: number } {
+export function sanitizeProducts(list: ReportedProduct[], resolve: (url: string) => string | null, max = 8): { products: FoundProduct[]; discarded: number } {
   const products: FoundProduct[] = [];
   let discarded = 0;
   for (const p of list) {
@@ -68,5 +68,5 @@ export function sanitizeProducts(list: ReportedProduct[], resolve: (url: string)
       host: new URL(url).hostname.replace(/^www\./, ""),
     });
   }
-  return { products: products.slice(0, 8), discarded };
+  return { products: products.slice(0, max), discarded };
 }

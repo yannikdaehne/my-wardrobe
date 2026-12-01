@@ -13,6 +13,7 @@ import type { CandidateInput } from "@/lib/shopping/schema";
 import { type ApiError, discardStaging, importUrl } from "@/lib/wardrobe/client-api";
 import type { ImportResult } from "@/lib/wardrobe/import-service";
 import { COLOR_NAMES, FORMALITY, SEASON_KEYS, SEASONS, type SeasonKey } from "@/lib/wardrobe/vocabulary";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { FieldError, Input, Label } from "@/components/ui/input";
@@ -38,7 +39,9 @@ const parseMoney = (v: string) => {
 };
 
 /** Kaufberatung per Produktlink: Daten übernehmen, Kompatibilität berechnen, ggf. auf die Wunschliste. */
-export function PurchaseAdvisor({ categories, aiAvailable }: { categories: CategoryNode[]; aiAvailable: boolean }) {
+export function PurchaseAdvisor({
+  categories, aiAvailable, budgetLeft = null, embedded = false,
+}: { categories: CategoryNode[]; aiAvailable: boolean; budgetLeft?: number | null; /** Ohne eigenen Rahmen und Titel (in einem einklappbaren Bereich) */ embedded?: boolean }) {
   const [link, setLink] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; bookmarklet?: boolean } | null>(null);
@@ -84,6 +87,9 @@ export function PurchaseAdvisor({ categories, aiAvailable }: { categories: Categ
     const url = extractUrls(checkParam)[0];
     if (url) {
       queueMicrotask(() => setLink(url));
+      // Eingeklappten Bereich öffnen, damit das Ergebnis sichtbar ist
+      const details = topRef.current?.closest("details");
+      if (details) details.open = true;
       topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       void check(url);
     }
@@ -152,15 +158,17 @@ export function PurchaseAdvisor({ categories, aiAvailable }: { categories: Categ
   const image = loaded?.result.staged[0]?.displayUrl ?? null;
 
   return (
-    <div ref={topRef} className="scroll-mt-20 space-y-8">
-      <section className="rounded-(--radius-card) border border-line bg-surface p-6 md:p-8">
-        <div className="mb-4 flex items-center gap-3">
-          <Link2 aria-hidden className="h-5 w-5 text-taupe" strokeWidth={1.25} />
-          <h2 className="font-display text-2xl">Kaufberatung per Link</h2>
-        </div>
-        <p className="mb-4 max-w-2xl text-sm leading-relaxed text-muted">
-          Füge den Link zu einem Teil ein, das du kaufen möchtest. Die App liest die Produktdaten aus und berechnet, wie viele vollständige Outfits es mit
-          deinem Kleiderschrank ergibt und ob du schon etwas sehr Ähnliches hast. {aiAvailable ? "Kategorie, Farbe und Formalität ergänzt die KI (ca. 0,002 USD)." : "Ohne KI ergänzt du Kategorie und Farbe selbst."}
+    <div ref={topRef} className={cn("scroll-mt-20", embedded ? "space-y-5" : "space-y-8")}>
+      <section className={embedded ? "" : "rounded-(--radius-card) border border-line bg-surface p-6 md:p-8"}>
+        {!embedded && (
+          <div className="mb-4 flex items-center gap-3">
+            <Link2 aria-hidden className="h-5 w-5 text-taupe" strokeWidth={1.25} />
+            <h2 className="font-display text-2xl">Lohnt sich dieser Kauf?</h2>
+          </div>
+        )}
+        <p className={cn("mb-4 max-w-2xl leading-relaxed text-muted", embedded ? "text-xs" : "text-sm")}>
+          Link zu einem Teil einfügen, das du kaufen möchtest: Die App zählt, wie viele Outfits es mit deinem Schrank ergibt, ob du schon etwas sehr Ähnliches
+          hast und ob es ins Budget passt – und sagt dir klar: Kaufen, Überlegen oder Eher nicht. {aiAvailable ? "Kategorie, Farbe und Formalität ergänzt die KI (ca. 0,002 USD)." : ""}
         </p>
         <form
           className="flex flex-col gap-3 sm:flex-row"
@@ -189,7 +197,7 @@ export function PurchaseAdvisor({ categories, aiAvailable }: { categories: Categ
       </section>
 
       {loaded && f && cand && (
-        <section className="grid gap-8 rounded-(--radius-card) border border-line bg-surface p-6 md:p-8 lg:grid-cols-[16rem_1fr_1fr]">
+        <section className={cn("grid gap-8 rounded-(--radius-card) border border-line bg-surface lg:grid-cols-[16rem_1fr_1fr]", embedded ? "p-5" : "p-6 md:p-8")}>
           <div className="space-y-3">
             <div className="aspect-[4/5] overflow-hidden rounded-sm border border-line bg-photo">
               {image ? (
@@ -293,7 +301,7 @@ export function PurchaseAdvisor({ categories, aiAvailable }: { categories: Categ
               <p className="text-sm text-danger">{assessError}</p>
             ) : assessment ? (
               <div className={pending ? "opacity-60 transition-opacity" : undefined}>
-                <AssessmentPanel data={assessment} pieces={assessment.pieces} newImageUrl={loaded.result.staged[0]?.thumbnailUrl ?? image} />
+                <AssessmentPanel data={assessment} pieces={assessment.pieces} newImageUrl={loaded.result.staged[0]?.thumbnailUrl ?? image} money={{ price: f.purchase_price, budgetLeft }} />
               </div>
             ) : (
               <p className="flex items-center gap-2 text-sm text-muted"><Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Wird berechnet …</p>

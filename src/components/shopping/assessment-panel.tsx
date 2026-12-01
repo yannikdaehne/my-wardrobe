@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus, Shirt } from "lucide-react";
 import type { PieceView } from "@/lib/db/shopping";
-import { scoreLabel } from "@/lib/shopping/compatibility";
+import { purchaseVerdict, scoreLabel, VERDICT_LABEL, type Verdict } from "@/lib/shopping/compatibility";
 import { cn } from "@/lib/utils";
 
 export type AssessmentData = {
@@ -53,15 +53,37 @@ function Thumb({ piece }: { piece?: PieceView }) {
   );
 }
 
-/** Nachvollziehbare Bewertung: Punkte je Bestandteil, Begründungen, Beispiel-Outfits und Ähnliches. */
-export function AssessmentPanel({ data, pieces, newImageUrl }: { data: AssessmentData; pieces: Record<string, PieceView>; newImageUrl?: string | null }) {
+const VERDICT_STYLE: Record<Verdict, string> = {
+  buy: "bg-success/12 text-success border-success/30",
+  consider: "bg-sand/20 text-ink border-sand/50",
+  skip: "bg-danger/10 text-danger border-danger/30",
+  unknown: "bg-sunken text-muted border-line",
+};
+
+/** Nachvollziehbare Bewertung: klares Urteil, Gründe, Beispiel-Outfits und Ähnliches; Punkte als Detail. */
+export function AssessmentPanel({
+  data, pieces, newImageUrl, money,
+}: {
+  data: AssessmentData;
+  pieces: Record<string, PieceView>;
+  newImageUrl?: string | null;
+  money?: { price: number | null; budgetLeft: number | null };
+}) {
   const similar = data.similarIds.map((id) => pieces[id]).filter(Boolean);
+  const v = purchaseVerdict(data, money);
   return (
     <div className="space-y-6">
-      <ScoreBadge score={data.score} />
+      <div>
+        <span className={cn("inline-flex items-center rounded-full border px-3.5 py-1.5 text-sm", VERDICT_STYLE[v.verdict])}>{VERDICT_LABEL[v.verdict]}</span>
+        <ul className="mt-3 space-y-1 text-sm text-ink-soft">
+          {v.reasons.map((r) => <li key={r}>{r}</li>)}
+        </ul>
+      </div>
 
       {data.parts.length > 0 && (
-        <dl className="space-y-2.5">
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer hover:text-ink">Berechnung im Detail · {data.score ?? "–"} von 100 ({scoreLabel(data.score)})</summary>
+        <dl className="mt-3 space-y-2.5">
           {data.parts.map((p) => (
             <div key={p.label}>
               <div className="flex justify-between text-xs">
@@ -74,13 +96,13 @@ export function AssessmentPanel({ data, pieces, newImageUrl }: { data: Assessmen
             </div>
           ))}
         </dl>
+        <ul className="mt-3 space-y-1 leading-relaxed">
+          {data.reasons.map((r) => (
+            <li key={r}>– {r}</li>
+          ))}
+        </ul>
+        </details>
       )}
-
-      <ul className="space-y-1.5 text-sm leading-relaxed text-ink-soft">
-        {data.reasons.map((r) => (
-          <li key={r}>– {r}</li>
-        ))}
-      </ul>
 
       {data.examples.length > 0 && (
         <div>

@@ -14,9 +14,10 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { GeneratorRequest } from "@/lib/ai/outfit-generator";
 import type { GeneratedOutfit } from "@/lib/outfits/generator";
-import { MODEL_TYPES, type ModelType } from "@/lib/outfits/visualization";
+import type { ModelType } from "@/lib/outfits/visualization";
 import { COLOR_NAMES, FORMALITY, OCCASION_SUGGESTIONS, SLOTS, STYLES } from "@/lib/wardrobe/vocabulary";
 import { cn, randomId } from "@/lib/utils";
+import { ZoomableImage } from "@/components/ui/image-lightbox";
 import { type CollagePiece, OutfitCollage } from "./outfit-collage";
 import type { EditorItem } from "./outfit-editor";
 
@@ -34,13 +35,15 @@ type Suggestion = GeneratedOutfit & {
 };
 
 export function Generator({
-  items, aiAvailable, initialFixed, imageAiAvailable, imageCostUsd,
+  items, aiAvailable, initialFixed, imageAiAvailable, imageCostUsd, defaultModelType = null,
 }: {
   items: EditorItem[];
   aiAvailable: boolean;
   initialFixed: string[];
   imageAiAvailable: boolean;
   imageCostUsd: number;
+  /** aus dem Stilprofil (Mode-Abteilung) */
+  defaultModelType?: ModelType | null;
 }) {
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const [prompt, setPrompt] = useState("");
@@ -60,7 +63,6 @@ export function Generator({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [showModel, setShowModel] = useState(imageAiAvailable);
-  const [modelType, setModelType] = useState<ModelType>("male");
   // Vorläufige Model-Bilder ungespeicherter Vorschläge (zum Aufräumen beim Verlassen)
   const tempPaths = useRef(new Set<string>());
 
@@ -86,7 +88,7 @@ export function Generator({
   /** Model-Bild für einen Vorschlag erzeugen (läuft parallel, blockiert die Oberfläche nicht). */
   async function renderModel(key: string, outfitItems: Suggestion["items"]) {
     setResults((cur) => cur.map((x) => (x.key === key ? { ...x, model: { status: "pending" }, view: "model" } : x)));
-    const r = await visualizeSuggestionAction({ items: outfitItems, modelType });
+    const r = await visualizeSuggestionAction({ items: outfitItems });
     if (r.ok) tempPaths.current.add(r.path);
     setResults((cur) => {
       const exists = cur.some((x) => x.key === key);
@@ -185,7 +187,7 @@ export function Generator({
       // Fertiges Model-Bild mit dem Outfit speichern
       const current = results.find((x) => x.key === s.key)?.model;
       if (current?.status === "ready" && current.path && tempPaths.current.has(current.path)) {
-        const a = await attachSuggestionVisualization(r.data.id, current.path, modelType);
+        const a = await attachSuggestionVisualization(r.data.id, current.path);
         if (a.ok) tempPaths.current.delete(current.path);
       }
       update(s.key, { busy: false, savedId: r.data.id });
@@ -277,21 +279,11 @@ export function Generator({
                 <input type="checkbox" checked={showModel} onChange={(e) => setShowModel(e.target.checked)} className="h-4 w-4 accent-current" />
                 Direkt am Model zeigen
               </label>
-              <div role="radiogroup" aria-label="Model" className={cn("flex rounded-full border border-line p-0.5", !showModel && "opacity-40")}>
-                {(Object.entries(MODEL_TYPES) as [ModelType, string][]).map(([k, l]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={modelType === k}
-                    disabled={!showModel}
-                    onClick={() => setModelType(k)}
-                    className={cn("h-7 rounded-full px-3 text-xs", modelType === k ? "bg-ink text-on-ink" : "text-ink-soft hover:text-ink")}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
+              {!defaultModelType && (
+                <Link href="/style-profile" className="text-xs text-muted underline underline-offset-4 hover:text-ink">
+                  Herren-/Damenmode im Stilprofil wählen
+                </Link>
+              )}
             </div>
             <p className="mt-2 text-xs text-muted">
               {showModel
@@ -524,8 +516,7 @@ function SuggestionVisual({
     <div className="space-y-2">
       <div className="relative">
         {view === "model" && m?.url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={m.url} alt={`KI-Model trägt „${suggestion.name}“`} className="aspect-[3/4] w-full rounded-(--radius-card) border border-line bg-sunken object-cover" />
+          <ZoomableImage src={m.url} alt={`KI-Model trägt „${suggestion.name}“`} imgClassName="aspect-[3/4] w-full rounded-(--radius-card) border border-line bg-sunken object-cover" />
         ) : (
           <OutfitCollage pieces={pieces} />
         )}
