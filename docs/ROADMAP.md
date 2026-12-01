@@ -110,7 +110,7 @@ mit Outfit-Vorschlag, Foto und Produktlink, „Aus Feedback lernen“; Kosten im
 | iPhone-Ansicht der Seiten (375 px) | ✅ | 17 Seiten ohne seitlichen Überlauf |
 | Sicherheits-Durchsicht (Server-Aktionen, Admin-Client, Abhängigkeiten) | ✅ | siehe SECURITY.md |
 | E2E-Tests (Playwright) | ⏳ | braucht Installation von Playwright + Browser (~150 MB) |
-| Veröffentlichung auf Vercel | ⏳ | braucht deinen Vercel-/GitHub-Zugang |
+| Veröffentlichung auf Vercel | ✅ | live seit 2026-12-01: https://my-wardrobe-hazel.vercel.app; öffentlich geprüft (Login, Weiterleitung, Sicherheits-Header, Cron 401). Angemeldete Funktionen prüft der Nutzer selbst |
 
 ## Erweiterung – Persönliches Stilprofil ✅
 

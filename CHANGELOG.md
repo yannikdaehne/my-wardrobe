@@ -2,6 +2,12 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.15.1] – 2026-12-01 – Veröffentlicht
+- **Live auf Vercel** (Hobby): https://my-wardrobe-hazel.vercel.app – Deploy bei jedem Push auf `main`.
+- `maxDuration = 300` für den App-Bereich, damit lange KI-Aktionen (Outfit, Model-Bild) nicht abbrechen.
+- Öffentlich geprüft: Anmeldung/Registrierung erreichbar, geschützte Seiten leiten zur Anmeldung, CSP/HSTS aktiv,
+  Aufräum-Job ohne Geheimnis gesperrt (401).
+
 ## [0.15.0] – 2026-12-01 – Passendes Teil finden
 ### Hinzugefügt
 - **Passendes Teil finden** (Shopping-Assistent, unter „Outfit zusammenstellen“): Art wählen – allgemein (z. B. „Schuhe“)
