@@ -154,7 +154,7 @@ export function PieceFinder({ view }: { view: ShoppingView }) {
             : budgetInvalid
               ? "Budget bitte als Betrag ab 10 € angeben."
               : loading
-                ? "Sucht passende Produkte und prüft jede Seite auf Lieferbarkeit und deine Größe – etwa eine halbe Minute."
+                ? "Sucht passende Produkte und prüft jede Seite auf Lieferbarkeit und deine Größe – etwa 15 Sekunden."
                 : "Beschreibung hat Vorrang vor dem Stilprofil · Budget = Höchstpreis · ca. 0,05 USD je Suche, 7 Tage gespeichert."}
         </p>
       </div>

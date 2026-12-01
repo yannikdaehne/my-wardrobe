@@ -40,17 +40,33 @@ export async function searchPiece(input: PieceSearchInput): Promise<PieceSearchR
   ]
     .filter(Boolean)
     .join("\n\n");
-  const run = await runWebSearchReport({
-    feature: "piece_search",
-    system: PIECE_SEARCH_SYSTEM,
-    content,
-    tool: PRODUCT_REPORT_TOOL,
-    schema: productReportSchema,
-    maxSearches: 8,
-    maxTurns: 4,
-    maxTokens: 5000,
-    nudge: "Melde jetzt die Treffer über report_products (leere Liste, falls nichts Passendes).",
-  });
+  // Zwei kürzere Suchen gleichzeitig mit verschiedenem Schwerpunkt (statt einer langen nacheinander)
+  const focus = [
+    "Schwerpunkt dieser Suche: offizielle Markenshops und spezialisierte Händler, bevorzugt die prüfbaren Shops aus <shops>.",
+    "Schwerpunkt dieser Suche: große Onlineshops und Kaufhäuser (z. B. Zalando, About You, Otto, Breuninger, Peek & Cloppenburg).",
+  ];
+  const runs = await Promise.allSettled(
+    focus.map((f) =>
+      runWebSearchReport({
+        feature: "piece_search",
+        system: PIECE_SEARCH_SYSTEM,
+        content: `${content}\n\n${f}`,
+        tool: PRODUCT_REPORT_TOOL,
+        schema: productReportSchema,
+        maxSearches: 4,
+        maxTurns: 3,
+        maxTokens: 4000,
+        nudge: "Melde jetzt die Treffer über report_products (leere Liste, falls nichts Passendes).",
+      }),
+    ),
+  );
+  if (runs.every((r) => r.status === "rejected")) throw (runs[0] as PromiseRejectedResult).reason;
+  const ok = runs.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof runWebSearchReport<typeof productReportSchema>>>> => r.status === "fulfilled").map((r) => r.value);
+  const run = {
+    data: { products: ok.flatMap((r) => r.data.products), note: ok.map((r) => r.data.note).find(Boolean) ?? null },
+    seenUrls: ok.flatMap((r) => r.seenUrls),
+    searches: ok.reduce((n, r) => n + r.searches, 0),
+  };
   const clean = sanitizeProducts(run.data.products, (url) => matchSearchUrl(url, run.seenUrls), 12);
   const candidates = fitToBudget(clean.products, input.budget).slice(0, 12);
   const checks = await verifyAll(candidates.map((p) => ({ url: p.url, wantedSize: input.wantedSize })));

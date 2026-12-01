@@ -2,6 +2,18 @@
 
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
+## [0.16.0] – 2026-12-01 – Schnellere KI-Suchen
+### Geändert
+- **Outfit zusammenstellen in drei Schritten:** Der Plan erscheint nach ca. 20 s und ist lesbar, während Produkte
+  gesucht werden; danach die Produkte, zuletzt das Bild. Der Plan wird serverseitig gespeichert (`stage: "planned"`,
+  mit Suchkontext); Schritt 2 (`findShopProductsAction`) nutzt nur diese gespeicherten Angaben. Die Produktsuche bleibt
+  **eine gemeinsame Suche** für alle Teile: Getestet wurde auch je Teil parallel – mit 2 Websuchen je Teil 53 s, aber
+  nur 1 von 5 Teilen mit Produkt; mit 3 Suchen und zweitem Versuch 4 von 6, aber 84 s und 0,40 USD statt 0,19 USD.
+- **Passendes Teil finden:** zwei Suchen gleichzeitig mit verschiedenem Schwerpunkt (Markenshops/prüfbare Shops bzw.
+  große Onlineshops), je höchstens 4 Websuchen (`piece-search@4`) – gleiche Gesamtzahl wie vorher.
+- Meldung ohne Produktliste gilt als „keine Treffer“ statt als Fehler. Ratenlimit der Teil-Suche angepasst (zwei
+  Anfragen je Suche). Kosten unverändert.
+
 ## [0.15.1] – 2026-12-01 – Veröffentlicht
 - **Live auf Vercel** (Hobby): https://my-wardrobe-hazel.vercel.app – Deploy bei jedem Push auf `main`.
 - **Schneller:** Server-Funktionen laufen in Dublin (`dub1`) neben der Datenbank (`eu-west-1`) statt in den USA.

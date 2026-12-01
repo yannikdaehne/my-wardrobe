@@ -574,13 +574,18 @@ export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Re
   const cacheKey = createHash("sha256").update(JSON.stringify([ids, anchorTexts, v.budget, wish, seasonWords, profileLines, searchContext])).digest("hex").slice(0, 40);
   if (!v.fresh) {
     const { data: cached } = await supabase.from("analysis_cache").select("result, created_at, expires_at").eq("feature", "outfit_shopping").eq("cache_key", cacheKey).maybeSingle();
-    if (cached && (!cached.expires_at || new Date(cached.expires_at) > new Date())) {
+    const done = cached && (cached.result as { stage?: string } | null)?.stage !== "planned";
+    if (cached && done && (!cached.expires_at || new Date(cached.expires_at) > new Date())) {
       return { ok: true, data: await withImageUrl(supabase, cached.result as import("@/lib/shopping/outfit-shop").StoredOutfitShopRow, cacheKey, cached.created_at as string) };
     }
   }
   if (v.cacheOnly) return { ok: true, data: null };
 
-  const [{ planOutfit, findOutfitProducts }, { AiError }] = await Promise.all([import("@/lib/ai/outfit-shop"), import("@/lib/ai/errors")]);
+  const [{ planOutfit }, { AiError }, { OUTFIT_SHOP_PROMPT_VERSION }] = await Promise.all([
+    import("@/lib/ai/outfit-shop"),
+    import("@/lib/ai/errors"),
+    import("@/lib/ai/prompts/outfit-shop"),
+  ]);
   try {
     const shopInput = {
       anchors: anchorTexts,
@@ -596,9 +601,24 @@ export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Re
       // Größen aus dem Stilprofil (Schlüssel wie SIZE_FIELDS) – für die Prüfung der Produktseiten
       sizes: Object.fromEntries(Object.entries((row.sizes as Record<string, unknown> | null) ?? {}).filter(([k, val]) => k in SIZE_FIELDS && typeof val === "string" && val.trim())) as Partial<Record<keyof typeof SIZE_FIELDS, string>>,
     };
+    // Schritt 1: nur planen – die Seite zeigt den Plan sofort; Produkte sucht Schritt 2 (findShopProductsAction)
     const plan = await planOutfit(shopInput);
-    const found = await findOutfitProducts(plan, { ...shopInput, userId: user.id });
-    const result = { ...found, anchors: chosen.map((a) => ({ itemId: a.id, slot: a.slot })), budget: v.budget, wish, image: null };
+    const result: import("@/lib/shopping/outfit-shop").StoredOutfitShopRow = {
+      title: plan.title,
+      idea: plan.idea,
+      pieces: plan.pieces.map((p) => ({ ...p, products: [] })),
+      note: null,
+      searches: 0,
+      discarded: 0,
+      rejected: 0,
+      promptVersion: OUTFIT_SHOP_PROMPT_VERSION,
+      anchors: chosen.map((a) => ({ itemId: a.id, slot: a.slot })),
+      budget: v.budget,
+      wish,
+      image: null,
+      stage: "planned",
+      ctx: { anchors: anchorTexts, searchContext, department, wish, sizes: shopInput.sizes as Record<string, string> },
+    };
     // Ein älteres Bild zu diesem Schlüssel („Anderer Vorschlag“) gehört nicht mehr dazu
     const { data: old } = await supabase.from("analysis_cache").select("result").eq("feature", "outfit_shopping").eq("cache_key", cacheKey).maybeSingle();
     await removeShopImage(supabase, user.id, (old?.result as { image?: { path?: string } } | null)?.image?.path);
@@ -606,11 +626,39 @@ export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Re
       { user_id: user.id, feature: "outfit_shopping", cache_key: cacheKey, result, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + OUTFIT_SHOP_CACHE_DAYS * 864e5).toISOString() },
       { onConflict: "user_id,feature,cache_key" },
     );
-    return { ok: true, data: { ...result, cachedAt: null, cacheKey, imageUrl: null } };
+    return { ok: true, data: { ...result, ctx: undefined, cachedAt: null, cacheKey, imageUrl: null } };
   } catch (err) {
     if (err instanceof AiError) return { ok: false, error: err.message };
     console.error("[outfit-shop]", err);
     return { ok: false, error: "Das Outfit konnte nicht zusammengestellt werden." };
+  }
+}
+
+/**
+ * Schritt 2 von „Outfit zusammenstellen“: Produkte zum gespeicherten Plan suchen (je Teil parallel) und
+ * prüfen. Alle Angaben stammen aus dem gespeicherten Plan, nicht vom Client.
+ */
+export async function findShopProductsAction(input: { cacheKey: string }): Promise<Result<StoredOutfitShop>> {
+  const user = await requireUser();
+  const p = z.object({ cacheKey: z.string().regex(/^[0-9a-f]{40}$/) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Ungültige Angaben." };
+  const supabase = await createClient();
+  const { data: cached } = await supabase.from("analysis_cache").select("result").eq("feature", "outfit_shopping").eq("cache_key", p.data.cacheKey).maybeSingle();
+  const row = cached?.result as import("@/lib/shopping/outfit-shop").StoredOutfitShopRow | undefined;
+  if (!row?.ctx || !Array.isArray(row.pieces)) return { ok: false, error: "Das Outfit wurde nicht gefunden. Bitte neu zusammenstellen." };
+  if (row.stage !== "planned") return { ok: true, data: await withImageUrl(supabase, { ...row, ctx: undefined }, p.data.cacheKey, null) };
+
+  const [{ findOutfitProducts }, { AiError }] = await Promise.all([import("@/lib/ai/outfit-shop"), import("@/lib/ai/errors")]);
+  try {
+    const plan = { title: row.title, idea: row.idea, pieces: row.pieces };
+    const found = await findOutfitProducts(plan, { ...row.ctx, userId: user.id });
+    const done: import("@/lib/shopping/outfit-shop").StoredOutfitShopRow = { ...row, ...found, stage: "done", ctx: undefined };
+    await supabase.from("analysis_cache").update({ result: done }).eq("feature", "outfit_shopping").eq("cache_key", p.data.cacheKey);
+    return { ok: true, data: await withImageUrl(supabase, done, p.data.cacheKey, null) };
+  } catch (err) {
+    if (err instanceof AiError) return { ok: false, error: err.message };
+    console.error("[outfit-shop/products]", err);
+    return { ok: false, error: "Die Produktsuche ist fehlgeschlagen." };
   }
 }
 

@@ -1,4 +1,4 @@
-export const OUTFIT_SHOP_PROMPT_VERSION = "outfit-shop@7";
+export const OUTFIT_SHOP_PROMPT_VERSION = "outfit-shop@8";
 
 export const OUTFIT_PLAN_SYSTEM = `Du bist ein erfahrener persönlicher Stylist. Die Person sucht ein stimmiges Outfit aus NEUEN Teilen, die sie kaufen kann.
 Entweder möchte sie bestimmte eigene Kleidungsstücke (<anker>, eins bis vier) dazu tragen – oder <anker> ist leer und

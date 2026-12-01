@@ -32,8 +32,9 @@ export const productReportSchema = z.object({
         reason: z.string(),
       }),
     )
-    // Tolerant: zu viele Treffer werden gekürzt statt die ganze Meldung zu verwerfen
-    .transform((l) => l.slice(0, 12)),
+    // Tolerant: fehlende Liste = keine Treffer; zu viele werden gekürzt statt die Meldung zu verwerfen
+    .optional()
+    .transform((l) => (l ?? []).slice(0, 12)),
   note: z.string().nullable().optional().transform((v) => v ?? null),
 });
 

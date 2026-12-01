@@ -44,7 +44,8 @@ const FEATURE_LIMITS: Partial<Record<AiFeature, { perMinute: number; perDay: num
   capsule_tuning: { perMinute: 3, perDay: 10 },
   outfit_shopping: { perMinute: 3, perDay: 20 },
   outfit_shopping_search: { perMinute: 3, perDay: 20 },
-  piece_search: { perMinute: 4, perDay: 30 },
+  // Je Suche zwei parallele Teilsuchen
+  piece_search: { perMinute: 8, perDay: 60 },
 };
 
 async function assertRateLimit(feature: AiFeature) {

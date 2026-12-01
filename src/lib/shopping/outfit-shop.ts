@@ -137,7 +137,7 @@ export const reportOutfitSchema = z.object({
     .array(
       z.object({
         index: z.number().transform((n) => Math.round(n)),
-        products: z.array(reportedProduct).transform((l) => l.slice(0, 6)),
+        products: z.array(reportedProduct).optional().transform((l) => (l ?? []).slice(0, 6)),
       }),
     )
     .transform((l) => l.slice(0, 10)),
@@ -165,7 +165,18 @@ export function outfitPriceRange(pieces: OutfitPieceResult[]): { min: number; co
 export type OutfitShopImage = { path: string; modelType: "male" | "female"; model: string; createdAt: string; shown: (string | null)[] };
 
 /** So liegt ein Ergebnis im Speicher (analysis_cache). */
-export type StoredOutfitShopRow = OutfitShopResult & { anchors: { itemId: string; slot: Slot }[]; budget: number | null; wish?: string | null; image?: OutfitShopImage | null };
+/** Was die Produktsuche (Schritt 2) braucht – serverseitig beim Plan gespeichert, nie vom Client übernommen. */
+export type OutfitSearchContext = { anchors: string[]; searchContext: string[]; department: string; wish: string | null; sizes: Record<string, string> };
+
+export type StoredOutfitShopRow = OutfitShopResult & {
+  anchors: { itemId: string; slot: Slot }[];
+  budget: number | null;
+  wish?: string | null;
+  image?: OutfitShopImage | null;
+  /** „planned“: Plan steht, Produkte werden noch gesucht (Schritt 2) */
+  stage?: "planned" | "done";
+  ctx?: OutfitSearchContext;
+};
 
 /**
  * Treffer an die Preisgrenze anpassen: Produkte mit bekanntem Preis über der Grenze (+10 % Spielraum)

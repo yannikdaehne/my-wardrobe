@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, Heart, ImageIcon, RefreshCw, Shirt, Sparkles, X } from "lucide-react";
-import { addToWishlistAction, shopOutfitAction, wishlistShopOutfitAction, type StoredOutfitShop, visualizeShopOutfitAction } from "@/app/(app)/shopping/actions";
+import { addToWishlistAction, findShopProductsAction, shopOutfitAction, wishlistShopOutfitAction, type StoredOutfitShop, visualizeShopOutfitAction } from "@/app/(app)/shopping/actions";
 import type { ShoppingPiece, ShoppingView } from "@/lib/db/shopping-view";
 import type { ModelType } from "@/lib/outfits/visualization";
 import { mainProduct, outfitPriceRange, type OutfitPieceResult, WISH_MAX } from "@/lib/shopping/outfit-shop";
@@ -40,7 +40,7 @@ const parseBudget = (s: string): number | null => {
   return Number.isFinite(n) && n >= 20 ? Math.min(n, 20_000) : null;
 };
 
-type Step = "idle" | "planning" | "imaging";
+type Step = "idle" | "planning" | "searching" | "imaging";
 
 /** „Outfit zusammenstellen“: eigene Teile wählen → Outfit aus neuen Teilen am KI-Model, darunter die Produktlinks. */
 export function OutfitShop({ view, initialAnchor, defaultModel }: { view: ShoppingView; initialAnchor: string | null; defaultModel: ModelType | null }) {
@@ -137,8 +137,16 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
       setStep("idle");
       return setError(r.ok ? "Das Outfit konnte nicht zusammengestellt werden." : r.error);
     }
+    // Schritt 1 fertig: Plan sofort zeigen, dann Produkte suchen (je Teil parallel), dann das Bild
     setResult(r.data);
-    await makeImage(r.data);
+    setStep("searching");
+    const p = await findShopProductsAction({ cacheKey: r.data.cacheKey });
+    if (!p.ok) {
+      setStep("idle");
+      return setError(`Das Outfit steht, aber die Produktsuche ist fehlgeschlagen: ${p.error}`);
+    }
+    setResult(p.data);
+    await makeImage(p.data);
   }
 
   const price = result ? outfitPriceRange(result.pieces) : null;
@@ -246,7 +254,7 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
           </div>
           <Button onClick={() => compose(!!result)} disabled={busy || checking || budgetInvalid || !view.aiAvailable}>
             <Sparkles aria-hidden className="h-4 w-4" strokeWidth={1.5} />
-            {step === "planning" ? "Plant …" : step === "imaging" ? "Bild …" : result ? "Anderes Outfit" : anchorIds.length ? "Outfit erstellen" : "Neues Outfit erstellen"}
+            {step === "planning" ? "Plant …" : step === "searching" ? "Sucht Produkte …" : step === "imaging" ? "Bild …" : result ? "Anderes Outfit" : anchorIds.length ? "Outfit erstellen" : "Neues Outfit erstellen"}
           </Button>
         </div>
         <p className="text-[11px] text-muted">
@@ -255,7 +263,9 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
             : budgetInvalid
               ? "Budget bitte als Betrag ab 20 € angeben."
               : step === "planning"
-                ? "Plant das Outfit und sucht Produkte – etwa eine Minute."
+                ? "Plant das Outfit – etwa 20 Sekunden, danach erscheinen die Teile."
+                : step === "searching"
+                  ? "Sucht passende Produkte für alle Teile und prüft jede Seite – etwa eine Minute. Den Plan kannst du schon lesen."
                 : `${anchorIds.length ? `Bis zu ${MAX_ANCHORS} eigene Teile` : "Ohne Auswahl entsteht ein ganz neues Outfit nach Stilprofil und Beschreibung"} · Budget gilt für alle neuen Teile zusammen · ca. 0,15 USD je Outfit, 7 Tage gespeichert.`}
         </p>
         {!defaultModel && (
@@ -312,7 +322,7 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
             {result.wish && <p className="mt-1 text-xs text-muted">Deine Beschreibung: „{result.wish}“</p>}
 
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <Button size="sm" variant="secondary" onClick={wishAll} disabled={busy || wishing || allSaved}>
+              <Button size="sm" variant="secondary" onClick={wishAll} disabled={busy || wishing || allSaved || result.stage === "planned"}>
                 <Heart aria-hidden className={cn("h-3.5 w-3.5", allSaved && "fill-current")} strokeWidth={1.5} />
                 {wishing ? "Wird gemerkt …" : allSaved ? "Outfit ist auf der Wunschliste" : "Outfit auf die Wunschliste"}
               </Button>
@@ -339,6 +349,7 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
                   view={view}
                   saved={saved}
                   onSaved={(url) => setSaved((s) => new Set(s).add(url))}
+                  searching={step === "searching"}
                 />
               ))}
             </ul>
@@ -365,6 +376,7 @@ function NewPiece({
   view,
   saved,
   onSaved,
+  searching = false,
 }: {
   piece: OutfitPieceResult;
   shownUrl: string | null;
@@ -373,6 +385,7 @@ function NewPiece({
   view: ShoppingView;
   saved: Set<string>;
   onSaved: (url: string) => void;
+  searching?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
   // Hauptprodukt: das im Bild gezeigte, sonst das erste; die übrigen sind Alternativen
@@ -391,7 +404,9 @@ function NewPiece({
           {piece.why}
         </p>
       )}
-      {!main ? (
+      {searching ? (
+        <p className="mt-1.5 animate-pulse text-xs text-muted">Sucht passende Produkte …</p>
+      ) : !main ? (
         <p className="mt-1.5 text-xs text-muted">
           Kein passendes Produkt gefunden
           {piece.maxPrice != null ? " in diesem Preisrahmen" : ""}.

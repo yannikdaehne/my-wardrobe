@@ -156,7 +156,9 @@ Wunschliste übernommene Empfehlungen werden in `shopping_recommendations` gespe
    Beschreibung, Stilprofil, Liste des Besitzes (damit nichts Vorhandenes vorgeschlagen wird). Fachliche Prüfung
    (`validatePlan`): kein Teil im Bereich des gewählten Teils, keine doppelten Bereiche (außer Accessoires), keine
    unbeliebten Farben; sonst ein kontrollierter zweiter Versuch.
-2. **Suchen** – Haiku + Websuche (höchstens 8 Suchen, Tool `report_outfit`). Übernommen werden nur Links, die in den
+2. **Suchen** – Haiku + Websuche, eine gemeinsame Suche für alle Teile (höchstens 8 Websuchen, Tool `report_outfit`);
+   eigener Schritt nach dem Plan, damit die Seite den Plan sofort zeigt. (Parallele Suchen je Teil wurden getestet:
+   schneller, aber zu wenige geprüfte Treffer bzw. doppelte Kosten – verworfen.) Übernommen werden nur Links, die in den
    Suchergebnissen vorkamen (`matchSearchUrl`), höchstens 3 je Teil; Preise nur laut Suchergebnis.
 3. **Bild** – `outfit_visualization` (Gemini): eigenes Teil mit Foto, neue Teile mit dem Produktfoto des ersten
    abrufbaren Treffers (SSRF-geschützt geladen, nur als Vorlage, nicht gespeichert), sonst nach Beschreibung. Alle
