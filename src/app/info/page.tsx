@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -210,34 +211,41 @@ export default function InfoPage() {
   );
 }
 
-/** Ruhige Illustration eines Outfit-Boards (Flächen statt Fotos – keine Beispieldaten). */
+const BOARD = [
+  { src: "/landing/coat.jpg", alt: "Mantel aus Wolle in Camel", cls: "col-span-2 row-span-2" },
+  { src: "/landing/knit.jpg", alt: "Zopfstrickpullover in Creme", cls: "aspect-square" },
+  { src: "/landing/boots.jpg", alt: "Chelsea Boots aus Wildleder", cls: "aspect-square" },
+  { src: "/landing/chinos.jpg", alt: "Chino in Navy", cls: "aspect-[4/3]" },
+  { src: "/landing/belt.jpg", alt: "Ledergürtel in Cognac", cls: "aspect-[4/3]" },
+  { src: "/landing/shirt.jpg", alt: "Weißes Oxfordhemd", cls: "aspect-[4/3]" },
+];
+
+/** Beispiel-Outfit als Board (Bilder KI-erzeugt, keine echten Produkte oder Nutzerdaten). */
 function OutfitBoard() {
-  const tile = "rounded-sm border border-line";
   return (
-    <div aria-hidden className="relative mx-auto w-full max-w-md lg:max-w-none">
+    <figure className="relative mx-auto w-full max-w-md lg:max-w-none">
       <div className="rounded-(--radius-card) border border-line bg-surface p-5 shadow-[0_30px_60px_-40px_rgb(0_0_0/0.35)]">
         <div className="mb-4 flex items-center justify-between">
           <span className="eyebrow">Outfit · Herbst</span>
-          <span className="h-2 w-16 rounded-full bg-line" />
+          <span className="text-xs text-muted">6 Teile</span>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          <div className={`${tile} col-span-2 row-span-2 aspect-[4/5] bg-sand/60`} />
-          <div className={`${tile} aspect-square bg-taupe/30`} />
-          <div className={`${tile} aspect-square bg-line-strong/70`} />
-          <div className={`${tile} aspect-[4/3] bg-sunken`} />
-          <div className={`${tile} aspect-[4/3] bg-taupe/50`} />
-          <div className={`${tile} aspect-[4/3] bg-sand/40`} />
+          {BOARD.map((b, i) => (
+            <div key={b.src} className={`${b.cls} relative overflow-hidden rounded-sm border border-line bg-sunken`}>
+              <Image src={b.src} alt={b.alt} fill priority={i === 0} sizes={i === 0 ? "(min-width: 1024px) 30vw, 60vw" : "(min-width: 1024px) 15vw, 30vw"} className="object-cover" />
+            </div>
+          ))}
         </div>
-        <div className="mt-5 space-y-2">
-          <span className="block h-2.5 w-3/4 rounded-full bg-line" />
-          <span className="block h-2.5 w-1/2 rounded-full bg-line" />
-        </div>
+        <figcaption className="mt-5">
+          <span className="block font-display text-xl text-ink">Klassisch für kühle Tage</span>
+          <span className="mt-1 block text-sm text-muted">Mantel, Strick und Chino – kombiniert aus dem, was schon im Schrank hängt.</span>
+        </figcaption>
       </div>
       <div className="absolute -bottom-6 -left-6 hidden w-40 rounded-(--radius-card) border border-line bg-canvas p-3 sm:block">
-        <span className="eyebrow">Wetter</span>
+        <span className="eyebrow">Wetter heute</span>
         <span className="mt-2 block font-display text-3xl text-ink">12°</span>
-        <span className="mt-1 block h-2 w-20 rounded-full bg-line" />
+        <span className="mt-1 block text-xs text-muted">Bewölkt · Mantel passt</span>
       </div>
-    </div>
+    </figure>
   );
 }

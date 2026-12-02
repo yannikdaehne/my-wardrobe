@@ -6,7 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 ### Neu
 - **Öffentliche Startseite** für Besucher ohne Anmeldung: Unter `/` (und `/info`) stellt sich die App vor – Funktionen,
   Ablauf, Datenschutz und Partnerlinks, „Konto erstellen“/„Anmelden“, Links zu Impressum und Datenschutz. Angemeldete
-  Nutzer sehen unter `/` wie bisher die Übersicht. Keine erfundenen Zahlen oder Beispieldaten.
+  Nutzer sehen unter `/` wie bisher die Übersicht. Keine erfundenen Zahlen. Das Beispiel-Outfit zeigt sechs
+  KI-erzeugte Produktbilder (Gemini, einmalig, `public/landing/`, ohne Marken oder Personen).
 - **Impressum und Datenschutzerklärung** (`/impressum`, `/datenschutz`), ohne Anmeldung erreichbar und verlinkt auf
   Anmelde-/Registrierungsseite, in den Einstellungen und unter „Mehr“. Anbieterangaben kommen aus `LEGAL_NAME`,
   `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL` (optional `LEGAL_PHONE`, `LEGAL_COUNTRY`); fehlen sie, zeigen die Seiten
