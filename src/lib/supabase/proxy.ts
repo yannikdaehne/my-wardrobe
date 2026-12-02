@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // /api/cron prüft selbst ein Geheimnis (CRON_SECRET) – ohne Anmeldung erreichbar
-const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/auth", "/offline", "/setup", "/api/cron"];
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/auth", "/offline", "/setup", "/api/cron", "/impressum", "/datenschutz"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

@@ -85,6 +85,22 @@ Kein Konto und kein Schlüssel nötig. Open-Meteo ist für **nicht-kommerzielle*
 kommerziellen Veröffentlichung ist ein kostenpflichtiger API-Tarif nötig (dann Basis-URL/Schlüssel in
 `src/lib/weather/open-meteo.ts` anpassen). Übertragen werden nur der Suchbegriff bzw. auf ~1 km gerundete Koordinaten.
 
+## 4b2. Impressum und Datenschutz
+In Vercel (und lokal in `.env.local`) `LEGAL_NAME`, `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL` und empfohlen
+`LEGAL_PHONE` setzen – sie erscheinen öffentlich auf `/impressum` und `/datenschutz`. Kommt ein neuer Dienst oder
+Datenfluss hinzu, `src/app/(legal)/datenschutz/page.tsx` ergänzen.
+
+## 4c. Produktkatalog aus Händler-Feeds (optional)
+Voraussetzung: Anmeldung als Publisher bei einem Affiliate-Netzwerk (z. B. Awin) und Freischaltung durch die Händler –
+das macht der Betreiber selbst. Danach:
+1. Migration `20261202000008_product_catalog.sql` anwenden (`npm run db:push`, nur nach Freigabe).
+2. Je Händler einen Feed-Link erzeugen (Awin: Toolbox → Create-a-Feed → Format CSV, Kompression gzip, alle Spalten).
+3. In Vercel `CATALOG_FEEDS` setzen, z. B. `[{"id":"awin:11590","merchant":"Breuninger","url":"https://productdata.awin.com/…"}]`.
+   Die Links enthalten den Feed-Schlüssel – **geheim**, nur als Umgebungsvariable.
+4. Ersten Import anstoßen: `curl -H "Authorization: Bearer $CRON_SECRET" https://<app>/api/cron/catalog` (optional
+   `?feed=awin:11590`). Danach läuft er täglich um 04:00 UTC (`vercel.json`).
+Ohne `CATALOG_FEEDS` macht der Job nichts; die Suche nutzt dann wie bisher nur die Websuche.
+
 ## 5. Schlüssel sicher hinterlegen
 - Lokal: `cp .env.example .env.local` und Werte eintragen. `.env.local` ist in `.gitignore` und wird nie hochgeladen.
 - Vercel: **Project → Settings → Environment Variables** (siehe Schritt 7).

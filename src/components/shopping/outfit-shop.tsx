@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ZoomableImage } from "@/components/ui/image-lightbox";
 import { cn } from "@/lib/utils";
+import { linkRel, PartnerNote } from "@/components/shopping/partner-note";
 import { ItemPickerDialog } from "./item-picker-dialog";
 import { PieceThumb } from "./piece-thumb";
 
@@ -54,7 +55,6 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
   const [result, setResult] = useState<StoredOutfitShop | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("idle");
-  const [checking, setChecking] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   // Gemerkte Produkt-Links (Einzeln oder über „Outfit auf die Wunschliste“)
   const [saved, setSaved] = useState<Set<string>>(new Set());
@@ -69,7 +69,6 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
   // Gespeichertes Ergebnis nachsehen (kostenlos, startet keine KI)
   const lookup = useCallback((ids: string[], w: string, b: number | null) => {
     const n = ++lookupId.current;
-    setChecking(true);
     shopOutfitAction({
       anchorItemIds: ids,
       wish: w.trim() || null,
@@ -77,7 +76,6 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
       cacheOnly: true,
     }).then((r) => {
       if (n !== lookupId.current) return;
-      setChecking(false);
       if (r.ok) setResult(r.data);
     });
   }, []);
@@ -100,7 +98,6 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
       cacheOnly: true,
     }).then((r) => {
       if (n !== lookupId.current) return;
-      setChecking(false);
       if (r.ok) setResult(r.data);
     });
   }, [initialKey]);
@@ -128,6 +125,8 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
 
   async function compose(fresh: boolean) {
     if (budgetInvalid) return;
+    // Laufende Nachschau (gespeichertes Ergebnis?) verwerfen – der Server nimmt ohnehin ein gespeichertes, falls vorhanden
+    ++lookupId.current;
     setError(null);
     setStep("planning");
     const r = await shopOutfitAction({ anchorItemIds: anchorIds, wish: wish.trim() || null,
@@ -247,7 +246,7 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
               €
             </span>
           </div>
-          <Button onClick={() => compose(!!result)} disabled={busy || checking || budgetInvalid || !view.aiAvailable}>
+          <Button onClick={() => compose(!!result)} disabled={busy || budgetInvalid || !view.aiAvailable}>
             <Sparkles aria-hidden className="h-4 w-4" strokeWidth={1.5} />
             {step === "planning" ? "Plant …" : step === "searching" ? "Sucht Produkte …" : step === "imaging" ? "Bild …" : result ? "Anderes Outfit" : anchorIds.length ? "Outfit erstellen" : "Neues Outfit erstellen"}
           </Button>
@@ -260,7 +259,7 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
               : step === "planning"
                 ? "Plant das Outfit – etwa 20 Sekunden, danach erscheinen die Teile."
                 : step === "searching"
-                  ? "Sucht passende Produkte für alle Teile und prüft jede Seite – etwa eine Minute. Den Plan kannst du schon lesen."
+                  ? "Sucht passende Produkte für alle Teile und prüft jede Seite – etwa ein bis zwei Minuten (Teile ohne Treffer werden einzeln nachgesucht). Den Plan kannst du schon lesen."
                 : `${anchorIds.length ? `Bis zu ${MAX_ANCHORS} eigene Teile` : "Ohne Auswahl entsteht ein ganz neues Outfit nach Stilprofil und Beschreibung"} · Budget gilt für alle neuen Teile zusammen · ca. 0,15 USD je Outfit, 7 Tage gespeichert.`}
         </p>
         {!defaultModel && (
@@ -351,9 +350,11 @@ export function OutfitShop({ view, initialAnchor, defaultModel }: { view: Shoppi
 
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
               {result.cachedAt ? `Gespeichert vom ${new Date(result.cachedAt).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} – ohne neue Kosten. ` : ""}
+              {(result.fromCatalog ?? 0) > 0 && `${result.fromCatalog} ${result.fromCatalog === 1 ? "Teil" : "Teile"} aus dem Sortiment unserer Partner-Shops (Preis und Größen laut Händler, täglich aktualisiert). `}
               Nur geprüfte Produktseiten, Preise laut Shop; „Prüfen“ bewertet den Kauf. Das Bild zeigt die mit „Im Bild“ markierten Produkte; Details können abweichen.
               {result.discarded > 0 && ` ${result.discarded} Treffer ohne belegten Link verworfen.`}
               {(result.rejected ?? 0) > 0 && ` ${result.rejected} Treffer aussortiert – ${rejectedReasons(result)}.`}
+              {(result.dropped?.length ?? 0) > 0 && ` Nicht im Outfit, weil sich auch einzeln kein geprüftes Produkt fand: ${result.dropped!.join(", ")}.`}
             </p>
             {result.note && <p className="mt-1 text-[11px] text-muted">{result.note}</p>}
           </div>
@@ -454,7 +455,7 @@ function ProductRow({
     addToWishlistAction({
       name: p.name,
       brand: p.brand,
-      productUrl: p.url,
+      productUrl: p.productUrl ?? p.url,
       retailer: p.retailer || p.host,
       size: null,
       price: p.price,
@@ -488,7 +489,7 @@ function ProductRow({
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm bg-canvas px-2.5 py-1.5">
       <div className="min-w-0 flex-1">
-        <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className="block truncate text-[13px] text-ink underline-offset-4 hover:underline" title={p.name}>
+        <a href={p.url} target="_blank" rel={linkRel(p)} className="block truncate text-[13px] text-ink underline-offset-4 hover:underline" title={p.name}>
           {p.brand ? `${p.brand} · ` : ""}
           {p.name}
         </a>
@@ -496,6 +497,7 @@ function ProductRow({
           {inImage && <span className="text-ink-soft">Im Bild · </span>}
           {p.host}
           {p.price != null && ` · ${eur(p.price, p.currency ?? "EUR")}`}
+          <PartnerNote product={p} />
         </p>
         <StockLine product={p} />
       </div>
@@ -516,10 +518,10 @@ function ProductRow({
             <Heart aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         )}
-        <Link href={`/shopping/check?check=${encodeURIComponent(p.url)}`} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
+        <Link href={`/shopping/check?check=${encodeURIComponent(p.productUrl ?? p.url)}`} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
           Prüfen
         </Link>
-        <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className={cn(buttonClasses("secondary", "sm"), "h-8 px-2.5 text-xs")}>
+        <a href={p.url} target="_blank" rel={linkRel(p)} className={cn(buttonClasses("secondary", "sm"), "h-8 px-2.5 text-xs")}>
           Shop <ExternalLink aria-hidden className="h-3 w-3" strokeWidth={1.5} />
         </a>
       </div>

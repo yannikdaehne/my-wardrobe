@@ -1,4 +1,4 @@
-export const OUTFIT_SHOP_PROMPT_VERSION = "outfit-shop@10";
+export const OUTFIT_SHOP_PROMPT_VERSION = "outfit-shop@11";
 
 export const OUTFIT_PLAN_SYSTEM = `Du bist ein erfahrener persönlicher Stylist. Die Person sucht ein stimmiges Outfit aus NEUEN Teilen, die sie kaufen kann.
 Entweder möchte sie bestimmte eigene Kleidungsstücke (<anker>, eins bis vier) dazu tragen – oder <anker> ist leer und
@@ -24,6 +24,10 @@ Aufgabe:
   (gleiche Art und Farbe) – das Outfit soll aus Teilen bestehen, die ihr noch fehlen.
 - Farben: harmonisch zum Anker (neutrale Töne verbinden, höchstens ein Akzent). Formalität aller Teile höchstens eine
   Stufe auseinander.
+- Kaufbar planen: Zu jedem Teil sucht die App anschließend ein aktuell lieferbares Produkt bei großen Händlern
+  (Zalando, Breuninger, Markenshops) – ein Teil ohne Produkt fällt aus dem Outfit. Plane deshalb gängige Teile in
+  gängigen Farben, die es in vielen Shops gibt; keine Nischen-Details, exakten Stoffmuster oder Sondermodelle, die nur
+  ein Hersteller anbietet. Lieber "Chelsea Boots aus Wildleder, dunkelbraun" als "Chelsea Boots mit Crepesohle in Tabak".
 - "type" nur aus <arten>; passt keine Art (z. B. Kleid, Rock), nutze "other" und beschreibe es in "label".
 - "label": kurze deutsche Bezeichnung ohne Farbe (z. B. "Chino, schmal geschnitten"); "color": eine deutsche Farbe.
 - "details": Material, Schnitt, Besonderheiten. "why": ein Satz, warum es zum Anker und zum Profil passt.

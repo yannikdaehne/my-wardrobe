@@ -1,15 +1,18 @@
 import "server-only";
 import type { PieceSearchResult, PieceType } from "@/lib/shopping/piece-finder";
-import { fitToBudget, rankChecked, type ShopProduct } from "@/lib/shopping/outfit-shop";
+import { fitToBudget, mergeProducts, rankChecked, type ShopProduct } from "@/lib/shopping/outfit-shop";
 import { matchSearchUrl, sanitizeProducts } from "@/lib/shopping/product-search";
-import { departmentKey, genderOfText } from "@/lib/shopping/product-page";
-import { verifyAll } from "@/lib/shopping/verify-products";
+import { departmentKey, genderOfText, pieceKeywords } from "@/lib/shopping/product-page";
+import { productsFromListings, verifyAll } from "@/lib/shopping/verify-products";
 import { recordShopChecks, shopHintsForPrompt } from "@/lib/db/shop-hosts";
 import { saveThumbs } from "@/lib/db/shop-thumbs";
+import { searchCatalog } from "@/lib/db/catalog";
 import { PRODUCT_REPORT_TOOL, productReportSchema, runWebSearchReport } from "./product-search";
 import { PIECE_SEARCH_PROMPT_VERSION, PIECE_SEARCH_SYSTEM } from "./prompts/piece-search";
 
 const MAX_SHOWN = 5;
+/** So viele passende Katalogtreffer machen die Websuche überflüssig. */
+const CATALOG_ENOUGH = 3;
 
 export type PieceSearchInput = {
   userId: string;
@@ -22,13 +25,42 @@ export type PieceSearchInput = {
   profileLines: string[];
   searchContext: string[];
   owned: string[];
+  /** Vorschaubilder speichern (Ergebnisfenster); bei der Nachsuche im Outfit nicht nötig */
+  withThumbs?: boolean;
+  maxShown?: number;
 };
 
 /**
- * Einzelnes Teil finden (ca. 0,04–0,07 USD): Websuche mit Stilprofil, Beschreibung und Besitz,
+ * Einzelnes Teil finden. Zuerst im Händler-Katalog (Partner-Feeds, kostenlos, in Sekunden): Reichen die passenden
+ * Treffer, entfällt die Websuche. Sonst Websuche (ca. 0,04–0,07 USD) mit Stilprofil, Beschreibung und Besitz,
  * dann jede Produktseite prüfen (erreichbar, lieferbar, Größe). Nur belegte Links.
  */
 export async function searchPiece(input: PieceSearchInput): Promise<PieceSearchResult> {
+  const max = input.maxShown ?? MAX_SHOWN;
+  const department = departmentKey(input.department);
+  const catalog = await searchCatalog({
+    typeKey: input.type.key,
+    label: input.type.label,
+    wish: input.wish,
+    department,
+    maxPrice: input.budget,
+    wantedSize: input.wantedSize,
+    limit: max,
+  });
+  const base = { typeKey: input.type.key, typeLabel: input.type.label, wish: input.wish, budget: input.budget, wantedSize: input.wantedSize, promptVersion: PIECE_SEARCH_PROMPT_VERSION };
+  if (catalog.matching >= Math.min(CATALOG_ENOUGH, max)) {
+    const products = catalog.products.slice(0, catalog.matching);
+    return {
+      ...base,
+      products: input.withThumbs === false ? products : await saveThumbs(input.userId, products),
+      rejected: 0,
+      discarded: 0,
+      searches: 0,
+      fromCatalog: products.length,
+      note: null,
+    };
+  }
+
   const content = [
     `<art>${input.type.label} (${input.department})</art>`,
     `<wunsch>${input.wish ?? "(leer)"}</wunsch>`,
@@ -83,23 +115,33 @@ export async function searchPiece(input: PieceSearchInput): Promise<PieceSearchR
     image: checks[i].image,
     gender: checks[i].gender ?? genderOfText(p.name),
   }));
+  // Kategorieseiten unter den Treffern: einzelne Produkte daraus prüfen und ergänzen
+  const fromListings = await productsFromListings(
+    candidates.map((p, i) => ({ url: p.url, check: checks[i] })),
+    input.wantedSize,
+    pieceKeywords(input.type.label, input.wish),
+  );
+  await recordShopChecks(input.userId, fromListings.map((p) => ({ url: p.url, status: p.stock ?? "unknown" })));
+  checked.push(...fromListings);
   const affordable = fitToBudget(checked, input.budget);
-  const ranked = rankChecked(affordable, MAX_SHOWN, { department: departmentKey(input.department) });
+  const ranked = rankChecked(affordable, max, { department });
+  // Passende Katalogtreffer zuerst, dann geprüfte Websuche, übrige Katalogtreffer nur zum Auffüllen
+  const merged = mergeProducts(
+    [...catalog.products.slice(0, catalog.matching), ...ranked.kept.map((p) => ({ ...p, source: "web" as const }))],
+    catalog.products.slice(catalog.matching),
+    max,
+  );
   // Vorschaubilder für das Ergebnisfenster (eigener Speicher; fremde Bilder blockiert die CSP)
-  const withThumbs = await saveThumbs(input.userId, ranked.kept);
+  const withThumbs = input.withThumbs === false ? merged : await saveThumbs(input.userId, merged);
   return {
-    typeKey: input.type.key,
-    typeLabel: input.type.label,
-    wish: input.wish,
-    budget: input.budget,
-    wantedSize: input.wantedSize,
+    ...base,
     products: withThumbs,
+    fromCatalog: withThumbs.filter((p) => p.source === "catalog").length,
     rejected: ranked.rejected + (checked.length - affordable.length) + (clean.products.length - candidates.length),
     discarded: clean.discarded,
     unverifiable: ranked.unverifiable,
     wrongDepartment: ranked.wrongDepartment,
     searches: run.searches,
     note: run.data.note?.slice(0, 400) ?? null,
-    promptVersion: PIECE_SEARCH_PROMPT_VERSION,
   };
 }

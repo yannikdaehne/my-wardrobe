@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Chip } from "@/components/ui/chip";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { linkRel, PartnerNote } from "@/components/shopping/partner-note";
 import { StockLine } from "./outfit-shop";
 
 const eur = (n: number, currency = "EUR") => n.toLocaleString("de-DE", { style: "currency", currency, maximumFractionDigits: n % 1 ? 2 : 0 });
@@ -59,7 +60,6 @@ export function PieceFinder({ view, initialType = null, initialWish = null }: { 
   const [result, setResult] = useState<StoredPieceSearch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [checking, setChecking] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const lookupId = useRef(0);
   const budget = parseBudget(budgetText);
@@ -74,10 +74,8 @@ export function PieceFinder({ view, initialType = null, initialWish = null }: { 
     setResult(null);
     setError(null);
     if (!t) return;
-    setChecking(true);
     searchPieceAction({ typeKey: t, wish: w.trim() || null, budget: b, cacheOnly: true }).then((r) => {
       if (n !== lookupId.current) return;
-      setChecking(false);
       if (r.ok) setResult(r.data);
     });
   }
@@ -192,7 +190,7 @@ export function PieceFinder({ view, initialType = null, initialWish = null }: { 
               €
             </span>
           </div>
-          <Button variant={result ? "secondary" : "primary"} onClick={() => search(!!result)} disabled={busy || checking || !typeKey || budgetInvalid || !view.aiAvailable}>
+          <Button variant={result ? "secondary" : "primary"} onClick={() => search(!!result)} disabled={busy || !typeKey || budgetInvalid || !view.aiAvailable}>
             <Search aria-hidden className="h-4 w-4" strokeWidth={1.5} />
             {loading ? "Sucht und prüft …" : result ? "Neu suchen" : "Vorschläge finden"}
           </Button>
@@ -254,7 +252,8 @@ export function PieceFinder({ view, initialType = null, initialWish = null }: { 
           footer={
             <p className="w-full text-left text-[11px] leading-relaxed text-muted">
               {result.cachedAt ? `Gespeichert vom ${new Date(result.cachedAt).toLocaleDateString("de-DE", { day: "numeric", month: "long" })} – ohne neue Kosten. ` : ""}
-              {result.searches} Suchen; nur geprüfte Produktseiten, Preise laut Shop.
+              {result.fromCatalog ? `${result.fromCatalog} aus dem Sortiment unserer Partner-Shops (Preis und Größen laut Händler, täglich aktualisiert)${result.searches ? `, dazu ${result.searches} Websuchen` : ""}. ` : `${result.searches} Suchen; `}
+              Nur geprüfte Produktseiten, Preise laut Shop.
               {result.rejected > 0 && ` ${result.rejected} Treffer aussortiert – ${rejectedReasons(result)}.`}
               {result.discarded > 0 && ` ${result.discarded} ohne belegten Link verworfen.`}
               {!result.wantedSize && type.slot !== "accessory" && type.slot !== "belt" && type.slot !== "bag" && (
@@ -307,7 +306,7 @@ function ProductCard({
     addToWishlistAction({
       name: p.name,
       brand: p.brand,
-      productUrl: p.url,
+      productUrl: p.productUrl ?? p.url,
       retailer: p.retailer || p.host,
       size: p.wantedSize ?? null,
       price: p.price,
@@ -325,7 +324,7 @@ function ProductCard({
 
   return (
     <li className="flex flex-col">
-      <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className="group block" aria-label={`${p.name} im Shop öffnen`}>
+      <a href={p.url} target="_blank" rel={linkRel(p)} className="group block" aria-label={`${p.name} im Shop öffnen`}>
         <div className="aspect-[4/5] overflow-hidden rounded-(--radius-card) border border-line bg-white">
           {p.thumbUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -340,11 +339,12 @@ function ProductCard({
       </a>
       <div className="mt-2.5 flex-1 space-y-0.5">
         {p.brand && <p className="eyebrow truncate">{p.brand}</p>}
-        <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className="line-clamp-2 text-sm leading-snug text-ink underline-offset-4 hover:underline" title={p.name}>
+        <a href={p.url} target="_blank" rel={linkRel(p)} className="line-clamp-2 text-sm leading-snug text-ink underline-offset-4 hover:underline" title={p.name}>
           {p.name}
         </a>
         <p className="text-xs text-muted">
           {p.price != null ? <span className="text-ink tabular-nums">{eur(p.price, p.currency ?? "EUR")}</span> : "Preis unbekannt"} · {p.host}
+          <PartnerNote product={p} />
         </p>
         <StockLine product={p} />
         {p.reason && <p className="line-clamp-3 pt-0.5 text-xs leading-relaxed text-ink-soft">{p.reason}</p>}
@@ -359,10 +359,10 @@ function ProductCard({
             <Heart aria-hidden className="h-3.5 w-3.5" strokeWidth={1.5} /> Merken
           </Button>
         )}
-        <Link href={`/shopping/check?check=${encodeURIComponent(p.url)}`} onClick={onLeave} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
+        <Link href={`/shopping/check?check=${encodeURIComponent(p.productUrl ?? p.url)}`} onClick={onLeave} className={cn(buttonClasses("ghost", "sm"), "h-8 px-2 text-xs")}>
           Prüfen
         </Link>
-        <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className={cn(buttonClasses("secondary", "sm"), "ml-auto h-8 px-2.5 text-xs")}>
+        <a href={p.url} target="_blank" rel={linkRel(p)} className={cn(buttonClasses("secondary", "sm"), "ml-auto h-8 px-2.5 text-xs")}>
           Shop <ExternalLink aria-hidden className="h-3 w-3" strokeWidth={1.5} />
         </a>
       </div>

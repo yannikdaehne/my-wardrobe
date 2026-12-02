@@ -34,6 +34,10 @@ export default async function MorePage() {
           Abmelden
         </button>
       </form>
+      <nav aria-label="Rechtliches" className="mt-6 flex justify-center gap-5 text-xs text-muted">
+        <Link href="/impressum">Impressum</Link>
+        <Link href="/datenschutz">Datenschutz</Link>
+      </nav>
     </>
   );
 }

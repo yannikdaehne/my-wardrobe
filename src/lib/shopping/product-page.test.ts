@@ -65,3 +65,37 @@ describe("Herren oder Damen?", () => {
     expect(rejectedReasons({})).toMatch(/^Such-/);
   });
 });
+
+describe("Produkte aus Kategorieseiten", () => {
+  it("erkennt Produktadressen", async () => {
+    const { looksLikeProductUrl } = await import("./product-page");
+    expect(looksLikeProductUrl("https://www.bergzeit.de/p/salewa-herren-brenta-jacke/1080071/")).toBe(true);
+    expect(looksLikeProductUrl("https://www.zalando.de/barbour-wachsjacke-olive-ba122t00b-n11.html")).toBe(true);
+    expect(looksLikeProductUrl("https://shop.de/products/wachsjacke")).toBe(true);
+    expect(looksLikeProductUrl("https://shop.de/herren/jacken/")).toBe(false);
+    expect(looksLikeProductUrl("https://shop.de/impressum")).toBe(false);
+  });
+
+  it("liest Produktlinks aus ItemList und Links derselben Seite", async () => {
+    const { listingProductUrls } = await import("./product-page");
+    const ld = { "@type": "ItemList", itemListElement: [{ "@type": "ListItem", url: "/p/jacke-a/12345/" }, { "@type": "ListItem", item: { url: "https://www.shop.de/p/jacke-b/23456/" } }] };
+    const html = `<script type="application/ld+json">${JSON.stringify(ld)}</script>
+      <a href="/p/jacke-c/34567/">C</a><a href="/herren/jacken/">Kategorie</a><a href="https://fremd.de/p/x/12345/">fremd</a><a href="/p/jacke-a/12345/#top">doppelt</a>`;
+    expect(listingProductUrls(html, "https://www.shop.de/herren/jacken/")).toEqual([
+      "https://www.shop.de/p/jacke-a/12345/",
+      "https://www.shop.de/p/jacke-b/23456/",
+      "https://www.shop.de/p/jacke-c/34567/",
+    ]);
+  });
+
+  it("Produktname muss zum gesuchten Teil passen (mit Synonymen), genauere Namen zählen mehr", async () => {
+    const { nameMatchesPiece, nameScore, pieceKeywords } = await import("./product-page");
+    const k = pieceKeywords("Wachsjacke mit Cordkragen", "Übergangsjacken");
+    expect(nameMatchesPiece("Barbour Ashby Wax Jacket", k)).toBe(true);
+    expect(nameMatchesPiece("Herren Brenta Jacke", k)).toBe(true);
+    expect(nameMatchesPiece("Chino Slim Fit", k)).toBe(false);
+    expect(nameScore("Wachsjacke Ashby", k)).toBeGreaterThan(nameScore("Herren Brenta Jacke", k));
+    const boots = pieceKeywords("Schnürstiefel aus Glattleder");
+    expect(nameMatchesPiece("Tom Tailor Schnürboots", boots)).toBe(true);
+  });
+});

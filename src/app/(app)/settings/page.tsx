@@ -102,6 +102,10 @@ export default async function SettingsPage() {
         <p className="mt-3 max-w-md text-xs leading-relaxed text-muted">
           Enthält alle Datensätze sowie zeitlich begrenzte Download-Links (24 Stunden) zu deinen Bildern.
         </p>
+        <p className="mt-6 flex gap-5 text-sm">
+          <Link href="/datenschutz" className="text-ink underline underline-offset-4">Datenschutzerklärung</Link>
+          <Link href="/impressum" className="text-ink underline underline-offset-4">Impressum</Link>
+        </p>
       </Section>
 
       <Section id="account" title="Account">

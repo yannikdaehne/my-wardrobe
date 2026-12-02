@@ -174,7 +174,14 @@ angezeigt**. Herren/Damen wird aus Zielgruppe (JSON-LD), Adresse, Produktname, B
 der falschen Abteilung fallen weg (Unisex und Unbekanntes bleiben). Angezeigt werden Name, Preis und Bild laut Produktseite.
 Die Gründe für Aussortiertes stehen unter den Treffern. Prompt-Version im Cache-Schlüssel: Ergebnisse älterer Versionen
 gelten nicht mehr.
-Kosten ca. 0,15 USD gesamt; Ratenlimit je 3/Minute, 20/Tag. Ergebnis 7 Tage in `analysis_cache` (`outfit_shopping`), Schlüssel
+**Kein Vorschlag ohne Kauflink (seit 2026-12-02):** Bleibt ein Teil nach der gemeinsamen Suche ohne geprüftes Produkt, folgt
+für bis zu 4 solcher Teile parallel eine gezielte Nachsuche wie bei „Passendes Teil finden“ (`searchPiece`, Art und
+Beschreibung aus dem Plan, ohne Vorschaubilder; je Teil ca. 0,05 USD). Findet auch sie nichts, fällt das Teil aus dem
+Outfit (`keepPiecesWithProducts`, Hinweis „Nicht im Outfit …“). Kategorie- und Suchseiten unter den Treffern werden
+abgerufen; ihre Produktlinks (JSON-LD-ItemList bzw. Links derselben Seite, `listingProductUrls`) werden einzeln geprüft
+und übernommen, wenn der Produktname zum gesuchten Teil passt (`pieceKeywords`/`nameMatchesPiece`, Synonyme wie
+Stiefel/Boots). Der Plan-Prompt verlangt gängige, breit erhältliche Teile.
+Kosten ca. 0,15 USD gesamt, mit Nachsuche bis ca. 0,35 USD; Ratenlimit je 3/Minute, 20/Tag. Ergebnis 7 Tage in `analysis_cache` (`outfit_shopping`), Schlüssel
 aus Teil, Anlass, Jahreszeit und Profil.
 
 ## Capsule Wardrobe (`capsule_wardrobe`)
@@ -209,6 +216,15 @@ je Suche (`WEB_SEARCH_USD_PER_REQUEST`) + Tokens, gemessen 0,02–0,04 USD je Su
 40/Tag. Seit `product-search@3` geht ein getrennter `<profil>`-Block mit (`shoppingContext`: Altersgruppe, Körperbau,
 Passform, Größen, Arbeitsalltag, Hobbys, Preisniveau, Kaufkriterien, Marken/Shops, unbeliebte Farben); die Abteilung
 (Herren/Damen) steht in der Anfrage. Die Websuche muss in der Claude Console für die Organisation erlaubt sein (sonst verständliche Fehlermeldung).
+
+## Produktkatalog zuerst (Händler-Feeds)
+„Passendes Teil finden“ und der Outfit-Assistent fragen vor der Websuche den Katalog ab (`src/lib/db/catalog.ts`,
+`search_catalog`). Die Anfrage baut der Server aus festen Begriffen je Art (`TYPE_TERMS`, z. B. Loafer → loafer,
+mokassin) und bereinigten Wörtern aus Farbe/Beschreibung/Wunsch (`src/lib/catalog/query.ts`, nur Buchstaben/Ziffern –
+keine tsquery-Operatoren). Treffer, die auch zur Beschreibung passen, stehen vorn; reichen sie (Teil: 3, Outfit-Teil: 2),
+entfällt die Websuche für dieses Teil. Preise, Größen und Lieferbarkeit stammen aus dem Feed des Händlers (täglich),
+nicht von der KI; es gibt dafür keinen KI-Aufruf und keine Kosten. Die KI wählt im Outfit die Teile (Planung), der
+Katalog liefert die Produkte.
 
 ## Kostenschätzung (grob, typische Nutzung)
 | Vorgang | Modell | ca. Kosten |

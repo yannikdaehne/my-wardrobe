@@ -61,6 +61,8 @@ export type PieceSearchResult = {
   unverifiable?: number;
   wrongDepartment?: number;
   searches: number;
+  /** Treffer aus dem Händler-Katalog (vor der Websuche) */
+  fromCatalog?: number;
   note: string | null;
   promptVersion: string;
 };

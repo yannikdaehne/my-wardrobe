@@ -42,6 +42,11 @@ Status-Legende: ✅ umgesetzt & geprüft · 🟡 umgesetzt, Prüfung gegen echte
 - ✅ **Aufräum-Job** `/api/cron/cleanup` (täglich, Vercel Cron): löscht nur Import-Zwischenbilder und vorläufige
   Model-Bilder älter als 24 h (Pfadmuster streng geprüft); nur mit `CRON_SECRET` (zeitkonstanter Vergleich),
   Probelauf mit `?dry=1`.
+- ✅ **Katalog-Import** `/api/cron/catalog` (täglich): nur mit `CRON_SECRET`; lädt ausschließlich die Feed-Links aus
+  der Server-Variable `CATALOG_FEEDS` (nur https, auch nach Weiterleitung; Links enthalten Netzwerk-Schlüssel → geheim).
+  Feed-Inhalte sind Daten: Felder werden geprüft, gekürzt, HTML entfernt, Links nur https ohne Zugangsdaten. Schreibt
+  mit dem Admin-Client nur in `catalog_feeds`/`catalog_products` (keine Nutzerdaten); Nutzer dürfen den Katalog nur lesen.
+  Suchanfragen enthalten nur bereinigte Einzelwörter (keine tsquery-Operatoren).
 - ✅ Durchsicht Phase 6: Alle Server-Aktionen verlangen eine Anmeldung (direkt oder über die aufgerufene Funktion);
   Admin-Client nur in Account-Löschung (Nutzer-ID aus JWT), KI-Protokoll und Aufräum-Job; schreibende API-Routen mit
   Same-Origin-Prüfung.

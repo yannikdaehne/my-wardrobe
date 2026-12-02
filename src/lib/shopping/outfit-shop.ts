@@ -45,6 +45,27 @@ export const outfitPlanSchema = z.object({
 export type OutfitPlan = z.infer<typeof outfitPlanSchema>;
 export type PlannedPiece = OutfitPlan["pieces"][number];
 
+/** Art für die gezielte Nachsuche eines Teils: genaue Art, sonst der allgemeine Bereich („slot:…“). */
+export function fallbackTypeKey(p: Pick<PlannedPiece, "type">): string {
+  if (TYPE_INFO[p.type]) return p.type;
+  const slot = pieceSlot(p);
+  return ["top", "mid_layer", "bottom", "outerwear", "shoes", "one_piece"].includes(slot) ? `slot:${slot}` : "slot:accessory";
+}
+
+/** Beschreibung für die Nachsuche: Bezeichnung, Farbe und Details des geplanten Teils. */
+export function fallbackWish(p: Pick<PlannedPiece, "label" | "color" | "details">): string {
+  const withColor = p.color && !p.label.toLowerCase().includes(p.color.toLowerCase()) ? `${p.label} in ${p.color}` : p.label;
+  return [withColor, p.details].filter(Boolean).join(". ").replace(/\s+/g, " ").trim().slice(0, WISH_MAX);
+}
+
+/**
+ * Jedes vorgeschlagene Teil braucht ein kaufbares Produkt: Teile ohne geprüften Treffer fallen aus dem Outfit.
+ * Gibt die verbleibenden Teile und die Bezeichnungen der entfernten zurück.
+ */
+export function keepPiecesWithProducts<T extends { label: string; products: unknown[] }>(pieces: T[]): { kept: T[]; dropped: string[] } {
+  return { kept: pieces.filter((p) => p.products.length > 0), dropped: pieces.filter((p) => !p.products.length).map((p) => p.label) };
+}
+
 /** Bereich eines geplanten Teils („other“ zählt wie ein Accessoire). */
 export function pieceSlot(p: Pick<PlannedPiece, "type">): Slot | "other" {
   return TYPE_INFO[p.type]?.slot ?? "other";
@@ -97,6 +118,10 @@ export type ShopProduct = FoundProduct & {
   /** Gespeichertes Vorschaubild im eigenen Speicher (Pfad) bzw. signierte URL zur Anzeige */
   thumbPath?: string | null;
   thumbUrl?: string | null;
+  /** Herkunft: Händler-Feed (Katalog) oder Websuche */
+  source?: "catalog" | "web";
+  /** Produktseite beim Händler ohne Tracking (bei Katalogartikeln; url ist dann der Partnerlink) */
+  productUrl?: string | null;
 };
 export type OutfitPieceResult = PlannedPiece & { products: ShopProduct[] };
 
@@ -129,6 +154,8 @@ export function rankChecked<T extends { stock?: StockStatus; url?: string; name?
 export type OutfitShopResult = {
   /** Treffer, die bei der Prüfung aussortiert wurden (ausverkauft, Größe fehlt, Seite weg) */
   rejected?: number;
+  /** Teile, für die auch die gezielte Nachsuche kein geprüftes Produkt fand – nicht mehr im Outfit */
+  dropped?: string[];
   /** Davon: Shop ließ keine Prüfung zu bzw. Artikel der falschen Abteilung (Damen statt Herren …) */
   unverifiable?: number;
   wrongDepartment?: number;
@@ -138,6 +165,8 @@ export type OutfitShopResult = {
   note: string | null;
   searches: number;
   discarded: number;
+  /** Teile, deren Produkte aus dem Händler-Katalog stammen (ohne Websuche) */
+  fromCatalog?: number;
   promptVersion: string;
 };
 
@@ -186,7 +215,7 @@ export type OutfitShopImage = { path: string; modelType: "male" | "female"; mode
 
 /** So liegt ein Ergebnis im Speicher (analysis_cache). */
 /** Was die Produktsuche (Schritt 2) braucht – serverseitig beim Plan gespeichert, nie vom Client übernommen. */
-export type OutfitSearchContext = { anchors: string[]; searchContext: string[]; department: string; wish: string | null; sizes: Record<string, string> };
+export type OutfitSearchContext = { anchors: string[]; searchContext: string[]; department: string; wish: string | null; sizes: Record<string, string>; season?: string };
 
 export type StoredOutfitShopRow = OutfitShopResult & {
   anchors: { itemId: string; slot: Slot }[];
@@ -216,4 +245,28 @@ export function pieceImageName(p: Pick<PlannedPiece, "label" | "details">): stri
 /** Hauptprodukt eines Teils: das im Bild gezeigte, sonst der erste Treffer. */
 export function mainProduct<T extends { url: string }>(products: T[], shownUrl: string | null): T | null {
   return products.find((p) => p.url === shownUrl) ?? products[0] ?? null;
+}
+
+/** Gleicher Artikel aus Katalog und Websuche: nur einmal (gleiche Produktseite oder gleicher Name). */
+export function mergeProducts<T extends { url: string; name: string; productUrl?: string | null }>(first: T[], second: T[], max: number): T[] {
+  const key = (p: T) => {
+    try {
+      const u = new URL(p.productUrl ?? p.url);
+      return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}`;
+    } catch {
+      return p.url;
+    }
+  };
+  const seen = new Set<string>();
+  const names = new Set<string>();
+  const out: T[] = [];
+  for (const p of [...first, ...second]) {
+    const name = p.name.toLowerCase().replace(/\s+/g, " ").trim();
+    if (seen.has(key(p)) || names.has(name)) continue;
+    seen.add(key(p));
+    names.add(name);
+    out.push(p);
+    if (out.length >= max) break;
+  }
+  return out;
 }

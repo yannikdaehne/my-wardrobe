@@ -38,6 +38,8 @@ export type StockCheck = {
   name?: string | null;
   /** Herren/Damen/Unisex laut Seite bzw. Adresse, sonst null */
   gender?: Gender | null;
+  /** Bei Kategorie-/Suchseiten: Links zu einzelnen Produkten auf der Seite (werden einzeln geprüft) */
+  listingUrls?: string[];
 };
 
 /** Diese Ergebnisse werden nie angezeigt (nicht Prüfbares auch nicht: nur bestätigte Produktseiten zählen). */

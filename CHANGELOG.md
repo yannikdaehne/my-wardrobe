@@ -3,7 +3,32 @@
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unveröffentlicht] – Capsule Wardrobe
+### Neu
+- **Impressum und Datenschutzerklärung** (`/impressum`, `/datenschutz`), ohne Anmeldung erreichbar und verlinkt auf
+  Anmelde-/Registrierungsseite, in den Einstellungen und unter „Mehr“. Anbieterangaben kommen aus `LEGAL_NAME`,
+  `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL` (optional `LEGAL_PHONE`, `LEGAL_COUNTRY`); fehlen sie, zeigen die Seiten
+  einen deutlichen Hinweis. Die Datenschutzerklärung beschreibt die tatsächlichen Datenflüsse (Supabase, Vercel,
+  Anthropic, Google Gemini, Open-Meteo, IMG.LY, Shops, Partnerlinks).
+- **Produktkatalog aus Händler-Feeds (Grundgerüst, noch ohne echte Feeds).** Tabellen `catalog_feeds` und
+  `catalog_products` (Migration 0008, nur lokal geprüft), täglicher Import `/api/cron/catalog` (Vercel Cron 04:00 UTC)
+  für die in `CATALOG_FEEDS` hinterlegten Feeds: CSV (Komma/Tab/Pipe/Semikolon) oder JSON Lines, gzip, Spaltennamen von
+  Awin (Standard- und Google-Format) und anderen Netzwerken; nur Mode für Erwachsene, Größenvarianten zusammengefasst,
+  nur https-Links; nicht mehr enthaltene Artikel werden entfernt, Feeds älter als 48 Stunden nicht angezeigt.
+- **Katalog zuerst:** „Passendes Teil finden“ und der Outfit-Assistent suchen zuerst im Katalog (Volltextsuche mit
+  engen Begriffen je Art, Abteilung, Preisgrenze, Größe laut Feed). Reichen die passenden Treffer (Teil: 3, je
+  Outfit-Teil: 2), entfällt die Websuche für dieses Teil – schneller und ohne KI-Kosten. Sonst ergänzt die Websuche wie
+  bisher. Partnerlinks sind als „Partnerlink“ gekennzeichnet (`rel="sponsored"`); Merken und „Prüfen“ nutzen die
+  Produktseite ohne Tracking. Ohne Feeds oder ohne Migration verhält sich alles wie vorher.
 ### Geändert
+- **Outfit: kein Teil ohne Kauflink.** Findet die gemeinsame Produktsuche für ein geplantes Teil nichts Geprüftes,
+  sucht die App dieses Teil gezielt einzeln nach (bis zu 4 Teile parallel, je ca. 0,05 USD). Bleibt es ohne Produkt,
+  wird es nicht mehr vorgeschlagen; ein Hinweis nennt es. Die Planung bevorzugt gängige, breit erhältliche Teile
+  (`outfit-shop@11`).
+- **Kategorieseiten werden genutzt statt nur verworfen:** Liefert die Websuche eine Kategorie- oder Suchseite, liest die
+  App daraus die Produktlinks (strukturierte Daten bzw. Links derselben Seite) und prüft bis zu 3–4 davon einzeln;
+  übernommen werden nur Produkte, deren Name zum gesuchten Teil passt (mit Synonymen, genauere Namen zuerst). Gilt
+  für „Passendes Teil finden“ und den Outfit-Assistenten. Funktioniert bei Shops, die ihre Listen serverseitig
+  ausliefern (z. B. Bergzeit), nicht bei solchen, die sie erst im Browser laden.
 - **Shopping-Assistent übersichtlicher:** Startseite `/shopping` mit Kacheln in zwei Gruppen – „Kaufen“ (Outfit
   zusammenstellen, Passendes Teil finden, Lohnt sich dieser Kauf?) und „Planen“ (Capsule Wardrobe mit Fortschritt,
   Schrank-Check mit Outfit-Zahl). Jedes Werkzeug hat eine eigene Seite (`/shopping/outfit`, `/piece`, `/check`, `/capsule`,
@@ -14,10 +39,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   Bereich; jedes Teil nur einmal). Ein Tipp auf ein fehlendes Teil öffnet ein Fenster mit großem Beispielbild, Begründung,
   „Merken“ und „Passend finden“. Konzept und Palette, Neu erstellen und Beispielbilder im Menü ⋯.
 ### Behoben
+- **„Neues Outfit erstellen“ / „Vorschläge finden“ reagierten nach dem Tippen erst beim zweiten Klick:** Die kurze
+  Nachschau nach gespeicherten Ergebnissen sperrte den Knopf genau in dem Moment, in dem man ihn anklickte.
 - **Falsche Produktvorschläge** (Passendes Teil finden, Outfit-Assistent): Such- und Kategorieseiten werden an der Adresse
   und am Seiteninhalt erkannt und verworfen; Shops, die keine Prüfung zulassen, werden nicht mehr angezeigt; Artikel der
   falschen Abteilung (Damen statt Herren und umgekehrt) fallen weg. Name, Preis und Bild kommen von der Produktseite.
-  Prompts `piece-search@6`, `outfit-shop@10` verlangen ausdrücklich die Abteilung; alte gespeicherte Ergebnisse gelten
+  Prompts `piece-search@6`, `outfit-shop@11` verlangen ausdrücklich die Abteilung; alte gespeicherte Ergebnisse gelten
   nicht mehr. Unter den Treffern steht, warum wie viele aussortiert wurden.
 ### Hinzugefügt
 - **Beispielbilder in der Capsule:** Direkt nach dem Erstellen erzeugt Google Gemini für jedes fehlende Teil ein

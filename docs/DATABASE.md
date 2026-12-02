@@ -43,6 +43,8 @@ PostgreSQL (Supabase). Migrationen: `supabase/migrations/`. Prüfung ohne Docker
 | `chat_sessions`, `chat_messages` | KI-Stylist-Verläufe | Inhaltsblöcke als JSON, referenzierte Teile/Outfits |
 | `ai_usage` | KI-Nutzung & Kosten | Tokens, geschätzte Kosten, Status; **nur serverseitig beschreibbar** |
 | `analysis_cache` | Cache teurer Analysen | `(user_id, feature, cache_key)` eindeutig, optional `expires_at` |
+| `catalog_feeds` | Händler-Feeds (Migration 0008) | `id` = `netzwerk:kennung`, `last_imported_at` (Beginn des letzten erfolgreichen Imports), `product_count`, `last_error` |
+| `catalog_products` | Produktkatalog aus Feeds (0008) | Gemeinsam für alle, **keine Nutzerdaten**: Name, Marke, Partnerlink `url`, `product_url`, Bild, Preis, Farbe, lieferbare `sizes`, `gender`, `in_stock`, `seen_at`; Volltext `search` (german). Lesen: `authenticated`; Schreiben nur `service_role` (Import-Job). Suche über `search_catalog(must, should, gender, max_price, size, limit)` – nur lieferbar und aus Feeds der letzten 48 Stunden |
 
 ## Funktionen & Trigger
 | Name | Wirkung |

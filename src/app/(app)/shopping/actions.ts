@@ -656,7 +656,7 @@ export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Re
       wish,
       image: null,
       stage: "planned",
-      ctx: { anchors: anchorTexts, searchContext, department, wish, sizes: shopInput.sizes as Record<string, string> },
+      ctx: { anchors: anchorTexts, searchContext, department, wish, sizes: shopInput.sizes as Record<string, string>, season: shopInput.season },
     };
     // Ein älteres Bild zu diesem Schlüssel („Anderer Vorschlag“) gehört nicht mehr dazu
     const { data: old } = await supabase.from("analysis_cache").select("result").eq("feature", "outfit_shopping").eq("cache_key", cacheKey).maybeSingle();

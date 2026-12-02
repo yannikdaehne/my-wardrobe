@@ -141,3 +141,23 @@ describe("Geprüfte Treffer", () => {
     expect(r.rejected).toBe(1);
   });
 });
+
+describe("Kein Vorschlag ohne Kauflink", () => {
+  it("Nachsuche: genaue Art, sonst allgemeiner Bereich; Beschreibung mit Farbe und Details", async () => {
+    const { fallbackTypeKey, fallbackWish } = await import("./outfit-shop");
+    expect(fallbackTypeKey({ type: "chelsea_boots" })).toBe("chelsea_boots");
+    expect(fallbackTypeKey({ type: "other" })).toBe("slot:accessory");
+    expect(fallbackWish({ label: "Chelsea Boots aus Wildleder", color: "Dunkelbraun", details: "Gummisohle" })).toBe("Chelsea Boots aus Wildleder in Dunkelbraun. Gummisohle");
+    expect(fallbackWish({ label: "Dunkelbraune Boots", color: "Dunkelbraun", details: "" })).toBe("Dunkelbraune Boots");
+  });
+
+  it("Teile ohne Produkt fallen aus dem Outfit", async () => {
+    const { keepPiecesWithProducts } = await import("./outfit-shop");
+    const r = keepPiecesWithProducts([
+      { label: "Chino", products: [{ url: "a" }] },
+      { label: "Wachsjacke", products: [] },
+    ]);
+    expect(r.kept.map((p) => p.label)).toEqual(["Chino"]);
+    expect(r.dropped).toEqual(["Wachsjacke"]);
+  });
+});

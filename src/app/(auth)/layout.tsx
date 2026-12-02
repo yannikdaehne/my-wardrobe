@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { t } from "@/lib/i18n";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
@@ -27,7 +28,13 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </div>
       </section>
       <section className="flex flex-col justify-center px-page py-12 pt-safe pb-safe">
-        <div className="mx-auto w-full max-w-sm">{children}</div>
+        <div className="mx-auto w-full max-w-sm">
+          {children}
+          <nav aria-label="Rechtliches" className="mt-10 flex justify-center gap-5 text-xs text-muted">
+            <Link href="/impressum" className="hover:text-ink">Impressum</Link>
+            <Link href="/datenschutz" className="hover:text-ink">Datenschutz</Link>
+          </nav>
+        </div>
       </section>
     </div>
   );

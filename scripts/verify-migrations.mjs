@@ -240,6 +240,46 @@ await rejects(
 );
 console.log("✓ Heimatort: speicherbar, privat, nur gültige und vollständige Koordinaten");
 
+// --- Produktkatalog: nur service_role schreibt, alle Angemeldeten lesen, Suche nur frische Feeds
+await db.exec(`set role service_role`);
+await db.exec(`insert into public.catalog_feeds (id, network, merchant, last_imported_at) values
+  ('awin:1', 'awin', 'Shop Eins', now() - interval '1 minute'), ('awin:2', 'awin', 'Alter Shop', now() - interval '3 days')`);
+await db.exec(`insert into public.catalog_products (feed_id, external_id, merchant, brand, name, url, price, color, sizes, gender, category, seen_at) values
+  ('awin:1', 'a1', 'Shop Eins', 'Gant', 'Chino Slim Fit', 'https://shop.example/a1', 89.95, 'Beige', '{"32/32","33/32"}', 'men', 'Herren > Hosen', now()),
+  ('awin:1', 'a2', 'Shop Eins', 'Gant', 'Chino Regular', 'https://shop.example/a2', 129, 'Navy', '{}', 'men', 'Herren > Hosen', now()),
+  ('awin:1', 'a3', 'Shop Eins', 'Mango', 'Chino Damen', 'https://shop.example/a3', 49, 'Beige', '{}', 'women', 'Damen > Hosen', now()),
+  ('awin:1', 'a4', 'Shop Eins', 'Gant', 'Chino ausverkauft', 'https://shop.example/a4', 79, 'Beige', '{}', 'men', 'Herren > Hosen', now()),
+  ('awin:2', 'b1', 'Alter Shop', 'X', 'Chino alt', 'https://old.example/b1', 59, 'Beige', '{}', 'men', 'Hosen', now() - interval '3 days')`);
+await db.exec(`update public.catalog_products set in_stock = false where external_id = 'a4'; reset role;`);
+r = await as(B, () => db.query(`select external_id, size_match from public.search_catalog('chino', 'beig', 'men', 100, '32/32', 10)`));
+assert.deepEqual(r.rows.map((x) => x.external_id), ["a1"], "Suche: Abteilung, Preis, lieferbar, frisch: " + JSON.stringify(r.rows));
+assert.equal(r.rows[0].size_match, true);
+r = await as(B, () => db.query(`select external_id from public.search_catalog('chino', null, 'men', null, null, 10)`));
+assert.deepEqual(r.rows.map((x) => x.external_id).sort(), ["a1", "a2"]);
+console.log("✓ Katalog: Suche filtert Abteilung, Preis, Größe, Lieferbarkeit und veraltete Feeds");
+await db.exec(`set role service_role; insert into public.catalog_products (feed_id, external_id, merchant, name, url, price, color, gender, category) values
+  ('awin:1', 'c1', 'Shop Eins', 'Stretch-Chinohose', 'https://shop.example/c1', 69, 'Navyblau', 'men', 'Herren'),
+  ('awin:1', 'c2', 'Shop Eins', 'Sneakers Leder', 'https://shop.example/c2', 99, 'Weiß', 'men', 'Herren > Schuhe'),
+  ('awin:1', 'c3', 'Shop Eins', 'Slim Fit Stretch', 'https://shop.example/c3', 79, 'Oliv', 'men', 'Herren > Hosen > Chinos'); reset role;`);
+r = await as(B, () => db.query(`select external_id from public.search_catalog('chino:* | chinohose:* | chinos:*', 'navy:*', 'men', null, null, 10)`));
+assert.equal(r.rows[0].external_id, "c1", "Präfixsuche findet zusammengesetzte Wörter, Farbe zuerst: " + JSON.stringify(r.rows));
+assert.ok(r.rows.some((x) => x.external_id === "c3"), "Kategorie zählt");
+assert.ok(!r.rows.some((x) => x.external_id === "c2"));
+r = await as(B, () => db.query(`select external_id from public.search_catalog('sneaker:*', null, 'men', null, null, 10)`));
+assert.deepEqual(r.rows.map((x) => x.external_id), ["c2"]);
+console.log("✓ Katalog: Präfixsuche (Chinohose), Kategorie und Farbe in der Reihenfolge");
+await rejects(
+  as(B, () => db.query(`insert into public.catalog_products (feed_id, external_id, merchant, name, url, price) values ('awin:1', 'x', 'x', 'x', 'https://x.example', 1)`)),
+  "Katalog: Nutzer können nichts eintragen",
+);
+await rejects(as(B, () => db.query(`update public.catalog_products set price = 1`)), "Katalog: Nutzer können nichts ändern");
+await rejects(db.query(`set role anon; select * from public.catalog_products`).finally(() => db.exec("reset role")), "Katalog: anon hat keinen Zugriff");
+await rejects(
+  db.query(`insert into public.catalog_products (feed_id, external_id, merchant, name, url, price) values ('awin:1', 'y', 'x', 'x', 'http://unsicher.example', 1)`),
+  "Katalog: nur https-Links",
+);
+console.log("✓ Katalog: nur lesbar für Nutzer, nicht änderbar");
+
 await db.query(`delete from auth.users where id = $1`, [A]);
 r = await one(`select (select count(*) from public.clothing_items where user_id = $1) + (select count(*) from public.outfits where user_id = $1)
   + (select count(*) from public.user_profiles where id = $1) + (select count(*) from public.ai_usage where user_id = $1) as n`, [A]);

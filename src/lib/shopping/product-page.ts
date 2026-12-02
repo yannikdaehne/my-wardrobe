@@ -94,3 +94,123 @@ export function rejectedReasons(r: { unverifiable?: number; wrongDepartment?: nu
     .filter(Boolean)
     .join(", ");
 }
+
+/** Adresse sieht nach einer einzelnen Produktseite aus (für Links aus Kategorieseiten). */
+export function looksLikeProductUrl(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (looksLikeListingUrl(url)) return false;
+  const path = u.pathname.toLowerCase();
+  const last = path.replace(/\/+$/, "").split("/").pop() ?? "";
+  return /\.html?$/.test(last) || /(^|\/)(p|dp|product|produkt|products|artikel|item)\/[^/]+/.test(path) || /\d{5,}/.test(last);
+}
+
+/**
+ * Produktlinks aus einer Kategorie- oder Suchseite: zuerst aus strukturierten Daten (ItemList, Product-URLs),
+ * sonst aus Links derselben Seite, die wie Produktseiten aussehen. Reihenfolge der Seite bleibt erhalten.
+ */
+export function listingProductUrls(html: string, pageUrl: string, max = 12): string[] {
+  let base: URL;
+  try {
+    base = new URL(pageUrl);
+  } catch {
+    return [];
+  }
+  const host = base.hostname.replace(/^www\./, "");
+  const out: string[] = [];
+  const add = (raw: unknown) => {
+    if (typeof raw !== "string" || out.length >= max) return;
+    try {
+      const u = new URL(raw.replace(/&amp;/g, "&"), base);
+      u.hash = "";
+      if (u.protocol !== "https:" || u.hostname.replace(/^www\./, "") !== host) return;
+      const s = u.toString();
+      if (!out.includes(s) && looksLikeProductUrl(s)) out.push(s);
+    } catch {
+      /* ungültigen Link ignorieren */
+    }
+  };
+  // 1. Strukturierte Daten
+  const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    try {
+      const walk = (v: unknown, depth = 0): void => {
+        if (!v || depth > 6 || out.length >= max) return;
+        if (Array.isArray(v)) return v.forEach((x) => walk(x, depth + 1));
+        if (typeof v !== "object") return;
+        const o = v as Record<string, unknown>;
+        const t = String(o["@type"] ?? "").toLowerCase();
+        if (t === "listitem") add((o.url as string) ?? (o.item as Record<string, unknown> | undefined)?.url ?? (o.item as Record<string, unknown> | undefined)?.["@id"]);
+        if (t === "product") add(o.url ?? o["@id"]);
+        for (const k of ["@graph", "itemListElement", "item", "mainEntity"]) if (o[k]) walk(o[k], depth + 1);
+      };
+      walk(JSON.parse(m[1].trim()));
+    } catch {
+      /* fehlerhaftes JSON-LD ignorieren */
+    }
+  }
+  // 2. Links im HTML
+  if (out.length < max) {
+    const hrefs = html.matchAll(/href=["']([^"'#]{2,400})["']/gi);
+    for (const h of hrefs) {
+      add(h[1]);
+      if (out.length >= max) break;
+    }
+  }
+  return out;
+}
+
+const STOP = new Set(["herren", "damen", "farbe", "schnitt", "gerade", "geschnitten", "klassisch", "klassische", "klassischer", "aus", "mit", "und", "oder", "für", "der", "die", "das", "dunkel", "hell"]);
+
+/** Grundbegriffe mit gleichbedeutenden Wörtern (Produktnamen sind oft englisch oder anders zusammengesetzt). */
+const BASES: string[][] = [
+  ["jacke", "jacket", "parka", "blouson"],
+  ["mantel", "coat"],
+  ["hose", "chino", "jeans", "pants", "trousers"],
+  ["pullover", "strick", "sweater", "pulli", "knit"],
+  ["cardigan", "strickjacke"],
+  ["hemd", "shirt", "bluse"],
+  ["polo"],
+  ["sakko", "blazer"],
+  ["stiefel", "boots", "boot", "stiefelette"],
+  ["schuh", "loafer", "derby", "oxford", "mokassin", "sneaker"],
+  ["gürtel", "belt"],
+  ["schal", "scarf"],
+  ["mütze", "beanie"],
+  ["anzug", "suit"],
+  ["weste", "vest", "gilet"],
+];
+
+/** Suchbegriffe eines gesuchten Teils: Wörter ab 4 Buchstaben und die erkannten Grundbegriffe (mit Synonymen). */
+export function pieceKeywords(...texts: (string | null | undefined)[]): { words: string[]; bases: string[] } {
+  const words = texts
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .split(/[^a-zäöüß]+/)
+    .filter((w) => w.length >= 4 && !STOP.has(w));
+  const groups = BASES.filter((g) => words.some((w) => g.some((b) => w.includes(b))));
+  return { words: [...new Set(words)], bases: [...new Set(groups.flat())] };
+}
+
+/** Wie genau passt ein Produktname? Anzahl gemeinsamer Wörter (Grundbegriffe zählen nicht). */
+export function nameScore(name: string | null | undefined, k: { words: string[]; bases: string[] }): number {
+  const n = (name ?? "").toLowerCase();
+  return k.words.filter((w) => !k.bases.includes(w) && n.includes(w)).length;
+}
+
+/**
+ * Passt ein Produktname aus einer Kategorieseite zum gesuchten Teil? Ist ein Grundbegriff erkennbar (Jacke, Hose …),
+ * muss der Name ihn (oder ein Synonym) enthalten; sonst genügt ein gemeinsames Wort.
+ */
+export function nameMatchesPiece(name: string | null | undefined, k: { words: string[]; bases: string[] }): boolean {
+  if (!name) return false;
+  const n = name.toLowerCase();
+  if (k.bases.length) return k.bases.some((b) => n.includes(b));
+  return k.words.some((w) => n.includes(w));
+}
