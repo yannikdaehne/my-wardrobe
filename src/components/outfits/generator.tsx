@@ -306,7 +306,7 @@ export function Generator({
         </div>
         <p className="text-xs leading-relaxed text-muted">
           Es werden nur verfügbare Teile aus deinem Kleiderschrank verwendet; jeder Vorschlag wird vor der Anzeige geprüft (Teile existieren,
-          Oberteil, Hose und Schuhe vorhanden). Eine Anfrage kostet ca. 0,03–0,08 USD und zählt zum KI-Kostenlimit.
+          Oberteil, Hose oder Rock und Schuhe vorhanden). Eine Anfrage kostet ca. 0,03–0,08 USD und zählt zum KI-Kostenlimit.
         </p>
         <FieldError>{error}</FieldError>
       </section>

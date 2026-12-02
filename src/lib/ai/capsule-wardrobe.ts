@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { buildCatalog, type CatalogItem } from "@/lib/outfits/catalog";
-import { TYPE_INFO } from "@/lib/shopping/capsule";
+import { typesFor } from "@/lib/shopping/capsule";
 import {
   CAPSULE_SEASONS,
   CAPSULE_SIZES,
@@ -64,6 +64,8 @@ export async function createCapsule(input: {
   items: (CatalogItem & { status: string })[];
   profileLines: string[];
   dislikedColors: string[];
+  /** Abteilung laut Stilprofil (null = nicht angegeben → alle Arten) */
+  department: "men" | "women" | "all" | null;
 }): Promise<StoredCapsule> {
   const { season, size } = input;
   const eligible = input.items.filter((i) => i.status !== "archived" && !outOfSeason(i.seasons, season));
@@ -82,7 +84,7 @@ export async function createCapsule(input: {
     const r = s.guide[slot];
     return r ? `${slot}: ${r[0]}–${r[1]}` : null;
   }).filter(Boolean);
-  const types = Object.entries(TYPE_INFO).map(([k, v]) => `${k} = ${v.label} (${v.slot})`).join(", ");
+  const types = typesFor(input.department).map(([k, v]) => `${k} = ${v.label} (${v.slot})`).join(", ");
   const text = [
     `<saison>${CAPSULE_SEASONS[season].label}</saison>`,
     `<groesse>Ziel etwa ${s.target} Teile (Bereiche ${COUNTED_SLOTS.join(", ")}), Richtwerte: ${guide.join(", ")}. Höchstens ${s.maxMissing} fehlende Teile.</groesse>`,

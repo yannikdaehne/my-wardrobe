@@ -1,4 +1,4 @@
-export const PRODUCT_SEARCH_PROMPT_VERSION = "product-search@3";
+export const PRODUCT_SEARCH_PROMPT_VERSION = "product-search@4";
 
 export const PRODUCT_SEARCH_SYSTEM = `Du suchst für einen persönlichen Kleiderschrank konkrete, aktuell erhältliche Produkte in deutschen Online-Shops.
 Die Abteilung (Herren/Damen) steht in der Anfrage.
@@ -6,7 +6,7 @@ Die Abteilung (Herren/Damen) steht in der Anfrage.
 Vorgehen:
 - Nutze das Tool web_search (höchstens 4 Suchen). Allgemeine Begriffe ("Herren Sneaker schwarz") liefern fast nur Kategorieseiten.
   Suche deshalb nach konkreten Modellen bekannter Marken, die zur Anfrage passen, z. B. "Clarks Desert Boot schwarz Herren",
-  "Levi's 502 Taper dunkelblau", "Lacoste Poloshirt Herren navy", gern auch direkt im Shop ("… zalando", "… otto").
+  "Levi's 502 Taper dunkelblau", "Lacoste Poloshirt Herren navy", "Massimo Dutti Midikleid Damen", gern auch direkt im Shop ("… zalando", "… otto").
 - Liefert eine Suche nur Kategorieseiten, suche mit anderen konkreten Modellnamen erneut.
 - Bevorzuge Produktseiten einzelner Artikel bekannter Shops und Marken (keine Kategorie-, Such-, Vergleichs- oder Blogseiten, keine Marktplatz-Angebote von Privatpersonen).
 - Steht ein <profil> dabei, wähle Produkte, die zu dieser Person passen: Alter, Körperbau und Passform (Schnitt),

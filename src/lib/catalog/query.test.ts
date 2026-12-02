@@ -59,3 +59,17 @@ describe("matchesWords / diversify / mergeProducts", () => {
     expect(mergeProducts([cat, other], [], 1)).toEqual([cat]);
   });
 });
+
+describe("Damenmode", () => {
+  it("„kleid“ exakt, damit „Kleidung“ nicht trifft; Zusammensetzungen per Präfix", () => {
+    const q = catalogQuery("dresses", { label: "Midikleid aus Strick", color: "Oliv" })!;
+    expect(q.must.split(" | ")).toEqual(expect.arrayContaining(["kleid", "kleider", "midikleid:*", "strickkleid:*"]));
+    expect(q.must.split(" | ")).not.toContain("kleid:*");
+    expect(q.shouldWords).toContain("oliv");
+  });
+
+  it("Rock exakt, Röcke und Varianten", () => {
+    const q = catalogQuery("skirts", {})!;
+    expect(q.must.split(" | ")).toEqual(expect.arrayContaining(["rock", "röcke:*", "midirock:*"]));
+  });
+});

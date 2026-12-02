@@ -28,7 +28,7 @@ export function WardrobeAnalysis({ view }: { view: AnalysisView }) {
         <div className="bg-surface p-6">
           <p className="eyebrow mb-2">Vollständige Outfits</p>
           <p className="font-display text-4xl text-ink tabular-nums">{a.outfitCount.toLocaleString("de-DE")}{a.outfitCountCapped ? "+" : ""}</p>
-          <p className="mt-1 text-xs text-muted">Oberteil + Hose + Schuhe (bzw. Anzug + Schuhe), die zueinander passen – aus {a.total} Teilen gezählt.</p>
+          <p className="mt-1 text-xs text-muted">Oberteil + Hose/Rock + Schuhe (bzw. Anzug/Kleid + Schuhe), die zueinander passen – aus {a.total} Teilen gezählt.</p>
           <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             {a.outfitsBySeason.map((s) => (
               <div key={s.season} className="flex justify-between">

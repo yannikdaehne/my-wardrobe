@@ -45,6 +45,8 @@ export type CapsuleView = {
 export type ShoppingView = {
   pieces: ShoppingPiece[];
   prefs: { dislikedColors: string[]; preferredColors: string[] };
+  /** Abteilung laut Stilprofil (null = nicht angegeben) – bestimmt die angebotenen Arten */
+  department: "men" | "women" | "all" | null;
   /** Slug → IDs der Kategorien (für Produktsuche und Wunschliste) */
   typeIds: Record<string, { categoryId: string; subcategoryId: string | null }>;
   capsule: {
@@ -123,6 +125,7 @@ export async function getShoppingView(): Promise<ShoppingView> {
   return {
     pieces,
     prefs: { dislikedColors, preferredColors },
+    department: style?.department === "men" || style?.department === "women" || style?.department === "all" ? style.department : null,
     typeIds,
     capsule: { current: currentCapsuleSeason(), bySeason, imagesAvailable: isImageAiConfigured() },
     aiAvailable: isAiConfigured(),

@@ -4,6 +4,14 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unveröffentlicht] – Capsule Wardrobe
 ### Neu
+- **Damenmode gleichwertig:** neue Systemkategorien (Migration 0009, nur lokal geprüft): Hauptbereich „Kleider und
+  Jumpsuits“, dazu Blusen, Tops, Röcke, Leggings, Pumps, Ballerinas, Stiefeletten, Mules und Sandaletten; „Hosen“ heißt
+  jetzt „Hosen und Röcke“. Die Foto-Erkennung nutzt sie automatisch. Outfit-Assistent, Capsule und „Passendes Teil
+  finden“ kennen die neuen Arten – Herren bekommen reine Damenarten nicht angeboten, bei Damenmode stehen sie vorn.
+  Neue Größe „Kleider und Röcke“ im Stilprofil. Outfit-Generator und KI-Stylist sind nicht mehr auf Herrenmode
+  festgelegt (`outfit-generator@3`, `stylist@2`, `outfit-shop@12`, `capsule-wardrobe@2`, `piece-search@7`,
+  `product-search@4`). Ohne Angabe im Stilprofil gilt „Damen- oder Herrenmode“ statt bisher „Herrenmode“.
+  Startseite: Beispiel-Outfit umschaltbar Damen/Herren (sechs weitere KI-Bilder).
 - **Öffentliche Startseite** für Besucher ohne Anmeldung: Unter `/` (und `/info`) stellt sich die App vor – Funktionen,
   Ablauf, Datenschutz und Partnerlinks, „Konto erstellen“/„Anmelden“, Links zu Impressum und Datenschutz. Angemeldete
   Nutzer sehen unter `/` wie bisher die Übersicht. Keine erfundenen Zahlen. Das Beispiel-Outfit zeigt sechs

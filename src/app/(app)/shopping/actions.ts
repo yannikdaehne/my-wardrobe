@@ -400,7 +400,7 @@ export async function searchProductsAction(input: ProductSearchInput): Promise<R
   if (!label && !v.details) return { ok: false, error: "Bitte gib an, was gesucht werden soll (Kategorie oder Beschreibung)." };
   // Anfrage aus geprüften Feldern zusammensetzen (keine freien Prompt-Texte außer der kurzen Beschreibung)
   const request = [
-    profile.department === "women" ? "Damenmode." : profile.department === "all" ? "Damen- oder Herrenmode (beides möglich)." : "Herrenmode.",
+    profile.department === "women" ? "Damenmode." : profile.department === "men" ? "Herrenmode." : "Damen- oder Herrenmode (beides möglich).",
     label ? `Art: ${label.replace("›", "–")}.` : null,
     v.details ? `Genauer: ${v.details.replace(/[<>]/g, "")}.` : null,
     v.color ? `Farbe: ${v.color}.` : null,
@@ -479,7 +479,7 @@ export async function createCapsuleAction(input: z.input<typeof capsuleSchema>):
   const disliked = Array.isArray(row.disliked_colors) ? (row.disliked_colors as string[]) : [];
   try {
     const [items, old] = await Promise.all([getPickerItems(), readCapsules()]);
-    await createCapsule({ userId: user.id, season: p.data.season, size: p.data.size, items, profileLines: capsuleProfileLines(row), dislikedColors: disliked });
+    await createCapsule({ userId: user.id, season: p.data.season, size: p.data.size, items, profileLines: capsuleProfileLines(row), dislikedColors: disliked, department: row.department === "men" || row.department === "women" || row.department === "all" ? row.department : null });
     // Beispielbilder der vorigen Capsule gehören nicht mehr dazu
     await removeCapsuleImages(user.id, old[p.data.season]?.missing).catch(() => undefined);
     revalidatePath("/shopping");
@@ -578,7 +578,7 @@ export async function shopOutfitAction(input: OutfitShopActionInput): Promise<Re
   );
   const focus = seasonFocus(new Date());
   const seasonWords = [focus.current, ...(focus.upcoming ? [focus.upcoming.season] : [])].map((s) => SEASONS[s as keyof typeof SEASONS] ?? s);
-  const department = profile.department === "women" ? "Damenmode" : profile.department === "all" ? "Damen- oder Herrenmode" : "Herrenmode";
+  const department = profile.department === "women" ? "Damenmode" : profile.department === "men" ? "Herrenmode" : "Damen- oder Herrenmode";
   const clean = (x: string | null | undefined, max = 60) => (x ?? "").replace(/[<>\r\n"]+/g, " ").trim().slice(0, max);
   const describe = (anchor: (typeof chosen)[number]) =>
     [
@@ -883,7 +883,7 @@ export async function searchPieceAction(input: PieceSearchActionInput): Promise<
   const wantedSize = wantedSizeFor(type, sizes);
   const focus = seasonFocus(new Date());
   const season = [focus.current, ...(focus.upcoming ? [focus.upcoming.season] : [])].map((s) => SEASONS[s as keyof typeof SEASONS] ?? s).join(" (bald ") + (focus.upcoming ? ")" : "");
-  const department = profile.department === "women" ? "Damenmode" : profile.department === "all" ? "Damen- oder Herrenmode" : "Herrenmode";
+  const department = profile.department === "women" ? "Damenmode" : profile.department === "men" ? "Herrenmode" : "Damen- oder Herrenmode";
   const clean = (x: string | null | undefined, max = 60) => (x ?? "").replace(/[<>\r\n"]+/g, " ").trim().slice(0, max);
   const owned = items.slice(0, 150).map((i) => `- ${clean(i.categoryLabel, 40) || i.slot}: ${clean(i.name, 60)}${i.primary_color ? ` (${clean(i.primary_color, 30)})` : ""}`);
   const profileLines = capsuleProfileLines(row);

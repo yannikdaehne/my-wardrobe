@@ -5,7 +5,7 @@ import { type ComponentType, type SVGProps, useEffect, useRef, useState } from "
 import { BriefcaseBusiness, ExternalLink, Footprints, Handbag, Heart, Jacket, Layers, Search, Shirt } from "lucide-react";
 import { addToWishlistAction, searchPieceAction, type StoredPieceSearch } from "@/app/(app)/shopping/actions";
 import type { ShoppingView } from "@/lib/db/shopping-view";
-import { TYPE_INFO } from "@/lib/shopping/capsule";
+import { typesFor } from "@/lib/shopping/capsule";
 import type { ShopProduct } from "@/lib/shopping/outfit-shop";
 import { WISH_MAX } from "@/lib/shopping/outfit-shop";
 import { resolvePieceType } from "@/lib/shopping/piece-finder";
@@ -35,19 +35,18 @@ function PantsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-type Area = { key: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; general: string; all: string; slots: string[]; types: string[] };
+type Area = { key: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number }>; general: string; all: string; slots: string[] };
 const area = (key: string, label: string, icon: Area["icon"], general: string, all: string, slots: string[]): Area => ({
   key, label, icon, general, all, slots,
-  types: Object.entries(TYPE_INFO).filter(([, i]) => slots.includes(i.slot)).map(([k]) => k),
 });
 /** Bereiche als Kacheln; die genauen Arten erscheinen als Chips. */
 const AREAS: Area[] = [
   area("top", "Oberteil", Shirt, "slot:top", "Alle Oberteile", ["top"]),
   area("mid_layer", "Pullover", Layers, "slot:mid_layer", "Alle Pullover", ["mid_layer"]),
-  area("bottom", "Hose", PantsIcon, "slot:bottom", "Alle Hosen", ["bottom"]),
+  area("bottom", "Hose & Rock", PantsIcon, "slot:bottom", "Alle Hosen & Röcke", ["bottom"]),
   area("shoes", "Schuhe", Footprints, "slot:shoes", "Alle Schuhe", ["shoes"]),
   area("outerwear", "Jacke & Mantel", Jacket, "slot:outerwear", "Alle Jacken & Mäntel", ["outerwear"]),
-  area("one_piece", "Anzug", BriefcaseBusiness, "slot:one_piece", "Alle Anzüge", ["one_piece"]),
+  area("one_piece", "Anzug & Kleid", BriefcaseBusiness, "slot:one_piece", "Alle Anzüge & Kleider", ["one_piece"]),
   area("accessory", "Accessoire", Handbag, "slot:accessory", "Alle Accessoires", ["accessory", "belt", "bag"]),
 ];
 
@@ -103,6 +102,12 @@ export function PieceFinder({ view, initialType = null, initialWish = null }: { 
   const busy = loading;
   const type = typeKey ? resolvePieceType(typeKey) : null;
   const area = type ? (AREAS.find((a) => a.slots.includes(type.slot)) ?? null) : null;
+  // Genaue Arten des Bereichs, passend zur Abteilung; bei Damenmode die typischen Damenarten zuerst
+  const areaTypes = area
+    ? typesFor(view.department)
+        .filter(([, i]) => area.slots.includes(i.slot))
+        .sort(([, x], [, y]) => (view.department === "women" ? Number(Boolean(y.only)) - Number(Boolean(x.only)) : 0))
+    : [];
 
   function pickType(key: string) {
     setTypeKey(key);
@@ -139,16 +144,16 @@ export function PieceFinder({ view, initialType = null, initialWish = null }: { 
               );
             })}
           </div>
-          {area && area.types.length > 1 && (
+          {area && areaTypes.length > 1 && (
             <div className="mt-3">
               <p className="mb-2 text-xs text-muted">Genauer (optional)</p>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Genaue Art">
                 <Chip selected={typeKey === area.general} disabled={busy} onClick={() => pickType(area.general)}>
                   {area.all}
                 </Chip>
-                {area.types.map((t) => (
+                {areaTypes.map(([t, info]) => (
                   <Chip key={t} selected={typeKey === t} disabled={busy} onClick={() => pickType(t)}>
-                    {TYPE_INFO[t].label}
+                    {info.label}
                   </Chip>
                 ))}
               </div>

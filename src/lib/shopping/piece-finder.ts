@@ -12,12 +12,12 @@ import { sizeFieldFor } from "./stock";
 
 /** Allgemeine Bereiche (Schlüssel „slot:…“) – wenn es egal ist, welche genaue Art. */
 export const GENERAL_TYPES: { key: string; slot: Slot; label: string; category: string }[] = [
-  { key: "slot:top", slot: "top", label: "Oberteil (Hemd, Shirt, Polo)", category: "tops" },
+  { key: "slot:top", slot: "top", label: "Oberteil (Hemd, Bluse, Shirt)", category: "tops" },
   { key: "slot:mid_layer", slot: "mid_layer", label: "Pullover & Strick", category: "tops" },
-  { key: "slot:bottom", slot: "bottom", label: "Hose", category: "bottoms" },
+  { key: "slot:bottom", slot: "bottom", label: "Hose oder Rock", category: "bottoms" },
   { key: "slot:outerwear", slot: "outerwear", label: "Jacke oder Mantel", category: "outerwear" },
   { key: "slot:shoes", slot: "shoes", label: "Schuhe", category: "shoes" },
-  { key: "slot:one_piece", slot: "one_piece", label: "Anzug", category: "suits" },
+  { key: "slot:one_piece", slot: "one_piece", label: "Anzug oder Kleid", category: "suits" },
   { key: "slot:accessory", slot: "accessory", label: "Accessoire", category: "accessories" },
 ];
 

@@ -14,14 +14,14 @@ export const CORE_SLOTS: Slot[] = ["top", "mid_layer", "bottom", "shoes", "outer
 export const SLOT_NAMES: Partial<Record<Slot, { one: string; many: string }>> = {
   top: { one: "Oberteil", many: "Oberteile" },
   mid_layer: { one: "Pullover/Strickteil", many: "Pullover & Strick" },
-  bottom: { one: "Hose", many: "Hosen" },
+  bottom: { one: "Hose oder Rock", many: "Hosen & Röcke" },
   shoes: { one: "Paar Schuhe", many: "Schuhe" },
   outerwear: { one: "Jacke", many: "Jacken & Mäntel" },
-  one_piece: { one: "Anzug", many: "Anzüge" },
+  one_piece: { one: "Anzug oder Kleid", many: "Anzüge & Kleider" },
   belt: { one: "Gürtel", many: "Gürtel" },
 };
 
-/** Richtwerte für eine kleine, gut kombinierbare Grundgarderobe (Herren). Bewusst niedrig angesetzt. */
+/** Richtwerte für eine kleine, gut kombinierbare Grundgarderobe. Bewusst niedrig angesetzt. */
 export const MIN_PER_SLOT: Partial<Record<Slot, number>> = { top: 5, bottom: 3, shoes: 2, outerwear: 1, mid_layer: 2 };
 
 const SEASON_NAMES: Record<string, string> = { spring: "Frühling", summer: "Sommer", autumn: "Herbst", winter: "Winter" };

@@ -254,7 +254,7 @@ const KIDS = /\b(kinder|kids?|baby|babys|jungen|mädchen|girls?|boys?|junior|tee
 const NOT_FASHION =
   /\b(parfum|parfüm|eau de|kosmetik|make-?up|beauty|pflege|duft|möbel|wohnen|home|küche|deko|spielzeug|elektronik|bettwäsche|handtuch|kerze|gutschein|geschenkkarte|gift card|lebensmittel|wein)\b/i;
 const FASHION =
-  /(bekleidung|kleidung|mode|fashion|apparel|clothing|schuh|shoe|sneaker|stiefel|boot|hose|jeans|chino|jacke|mantel|parka|blazer|sakko|anzug|hemd|bluse|shirt|polo|pullover|strick|cardigan|sweat|hoodie|kleid|rock|gürtel|schal|mütze|cap|tasche|krawatte|socken|loafer|mokassin|accessoire|uhr)/i;
+  /(bekleidung|kleidung|mode|fashion|apparel|clothing|schuh|shoe|sneaker|stiefel|boot|hose|jeans|chino|jacke|mantel|parka|blazer|sakko|anzug|hemd|bluse|shirt|polo|pullover|strick|cardigan|sweat|hoodie|kleid|rock|bluse|leggings|pumps|ballerina|jumpsuit|gürtel|schal|mütze|cap|tasche|krawatte|socken|loafer|mokassin|accessoire|uhr)/i;
 
 /** Mode für Erwachsene? Kinderartikel, Kosmetik, Wohnen u. Ä. fallen weg. */
 export function isAdultFashion(row: Pick<FeedRow, "name" | "category" | "adult">): boolean {

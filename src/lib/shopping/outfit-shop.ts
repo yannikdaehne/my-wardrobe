@@ -100,7 +100,7 @@ export function validatePlan(plan: OutfitPlan, anchorSlots: Slot[], dislikedColo
   if (!anchorSlots.length) {
     const slots = new Set(plan.pieces.map(pieceSlot));
     const dressed = slots.has("one_piece") || (slots.has("bottom") && (slots.has("top") || slots.has("mid_layer")));
-    if (!dressed || !slots.has("shoes")) return "Ein ganz neues Outfit braucht Oberteil, Hose (oder Anzug/Kleid) und Schuhe.";
+    if (!dressed || !slots.has("shoes")) return "Ein ganz neues Outfit braucht Oberteil, Hose oder Rock (oder Anzug/Kleid) und Schuhe.";
   }
   return null;
 }

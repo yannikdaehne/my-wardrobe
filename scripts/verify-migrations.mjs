@@ -89,9 +89,9 @@ assert.equal(r.name, "Anna");
 console.log("✓ Registrierungs-Trigger legt Profil, Einstellungen, Stilprofil und 9 Sammlungen an");
 
 r = await one(`select count(*) filter (where parent_id is null) as parents, count(*) filter (where parent_id is not null) as children from public.categories`);
-assert.equal(Number(r.parents), 10);
-assert.equal(Number(r.children), 41);
-console.log("✓ 10 Haupt- und 41 Unterkategorien angelegt");
+assert.equal(Number(r.parents), 11);
+assert.equal(Number(r.children), 52);
+console.log("✓ 11 Haupt- und 52 Unterkategorien angelegt (inkl. Damenmode)");
 
 const itemA = await as(A, () =>
   one(`insert into public.clothing_items (user_id, name, brand, primary_color, materials, seasons)

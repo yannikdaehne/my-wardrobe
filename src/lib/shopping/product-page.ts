@@ -184,6 +184,9 @@ const BASES: string[][] = [
   ["mütze", "beanie"],
   ["anzug", "suit"],
   ["weste", "vest", "gilet"],
+  ["kleid", "dress", "jumpsuit"],
+  ["rock", "skirt"],
+  ["pumps", "ballerina", "mules", "sandalette", "stiefelette"],
 ];
 
 /** Suchbegriffe eines gesuchten Teils: Wörter ab 4 Buchstaben und die erkannten Grundbegriffe (mit Synonymen). */

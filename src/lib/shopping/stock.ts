@@ -62,6 +62,7 @@ const types = (o: Obj) => arr(o["@type"]).map((t) => String(t).toLowerCase());
 /** Größe aus dem Stilprofil, die für ein Teil dieses Bereichs gilt. */
 export function sizeFieldFor(slot: Slot | "other", type: string): SizeField | null {
   if (type === "shirts") return "shirt";
+  if (type === "dresses" || type === "jumpsuits" || type === "skirts") return "dress";
   if (slot === "top" || slot === "mid_layer") return "top";
   if (slot === "outerwear" || slot === "one_piece") return "jacket";
   if (slot === "bottom") return "bottom";

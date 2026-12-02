@@ -16,7 +16,7 @@ import {
   validatePlan,
 } from "@/lib/shopping/outfit-shop";
 import { resolvePieceType } from "@/lib/shopping/piece-finder";
-import { TYPE_INFO } from "@/lib/shopping/capsule";
+import { TYPE_INFO, typesFor } from "@/lib/shopping/capsule";
 import { matchSearchUrl, sanitizeProducts } from "@/lib/shopping/product-search";
 import { sizeFieldFor } from "@/lib/shopping/stock";
 import { departmentKey, genderOfText, pieceKeywords } from "@/lib/shopping/product-page";
@@ -104,7 +104,7 @@ export type OutfitShopInput = {
 };
 
 export async function planOutfit(input: OutfitShopInput): Promise<OutfitPlan> {
-  const types = Object.entries(TYPE_INFO).map(([k, v]) => `${k} = ${v.label}`).join(", ");
+  const types = typesFor(departmentKey(input.department)).map(([k, v]) => `${k} = ${v.label}`).join(", ");
   const text = [
     `<anker>\n${input.anchors.length ? input.anchors.map((a) => `- ${a}`).join("\n") : "(leer – ganz neues Outfit)"}\n</anker>`,
     `<budget>${input.budget != null ? `${input.budget} EUR für alle neuen Teile zusammen` : "kein Budget angegeben"}</budget>`,

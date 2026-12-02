@@ -63,7 +63,7 @@ export function checkOutfit(entries: { itemId: string; slot: Slot }[]): SlotChec
   const hasOnePiece = count("one_piece") > 0;
   const hasUpper = count("top") + count("mid_layer") > 0;
   if (!hasOnePiece && !hasUpper) problems.push("Es fehlt ein Oberteil.");
-  if (!hasOnePiece && count("bottom") === 0) problems.push("Es fehlt eine Hose (oder ein Anzug/Einteiler).");
+  if (!hasOnePiece && count("bottom") === 0) problems.push("Es fehlt eine Hose oder ein Rock (oder ein Anzug, Kleid oder Einteiler).");
   if (count("shoes") === 0) problems.push("Es fehlen Schuhe.");
 
   for (const slot of SLOT_KEYS) {

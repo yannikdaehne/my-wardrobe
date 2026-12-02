@@ -17,6 +17,7 @@ export const SIZE_FIELDS = {
   shirt: "Hemden (Kragenweite)",
   jacket: "Sakko/Jacke",
   bottom: "Hosen (Weite/Länge)",
+  dress: "Kleider und Röcke (z. B. 38)",
   shoes: "Schuhe (EU)",
 } as const;
 export type SizeField = keyof typeof SIZE_FIELDS;

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { t } from "@/lib/i18n";
 
@@ -21,10 +22,16 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
             Kombinieren, Planen und gezielten Ergänzen.
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-3 opacity-80">
-          <div className="aspect-[3/4] rounded-sm bg-sand/50" />
-          <div className="aspect-[3/4] translate-y-6 rounded-sm bg-taupe/25" />
-          <div className="aspect-[3/4] rounded-sm bg-line-strong/60" />
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { src: "/landing/coat.jpg", cls: "" },
+            { src: "/landing/w-dress.jpg", cls: "translate-y-6" },
+            { src: "/landing/w-boots.jpg", cls: "" },
+          ].map((b) => (
+            <div key={b.src} className={`relative aspect-[3/4] overflow-hidden rounded-sm border border-line bg-sunken ${b.cls}`}>
+              <Image src={b.src} alt="" fill sizes="12vw" className="object-cover" />
+            </div>
+          ))}
         </div>
       </section>
       <section className="flex flex-col justify-center px-page py-12 pt-safe pb-safe">

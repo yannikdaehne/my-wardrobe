@@ -44,8 +44,21 @@ export const TYPE_TERMS: Record<string, string[]> = {
   beanies: ["mütze", "beanie", "strickmütze"],
   ties: ["krawatte", "fliege"],
   bags: ["tasche", "rucksack", "bag"],
-  suits: ["anzug", "suit"],
+  suits: ["anzug", "suit", "hosenanzug"],
+  blouses: ["bluse", "blouse", "tunika", "hemdbluse"],
+  tops: ["=top", "tanktop", "trägertop", "camisole"],
+  skirts: ["=rock", "röcke", "skirt", "minirock", "midirock", "maxirock", "bleistiftrock", "faltenrock"],
+  leggings: ["leggings", "leggins"],
+  pumps: ["pumps", "slingpumps", "high-heels"],
+  ballerinas: ["ballerina", "ballerinas", "ballerinaschuh"],
+  ankle_boots: ["stiefelette", "stiefeletten", "ankle-boots", "ankleboots"],
+  mules: ["mules", "mule", "pantolette"],
+  heeled_sandals: ["sandalette", "sandaletten"],
+  // „kleid“ exakt (sonst träfe „kleid:*“ auch „Kleidung“), dazu typische Zusammensetzungen
+  dresses: ["=kleid", "=kleider", "dress", "sommerkleid", "midikleid", "maxikleid", "minikleid", "etuikleid", "blusenkleid", "strickkleid", "hemdblusenkleid", "wickelkleid"],
+  jumpsuits: ["jumpsuit", "overall", "einteiler", "playsuit"],
   // Allgemeine Bereiche aus „Passendes Teil finden“
+  "slot:one_piece": ["anzug", "=kleid", "=kleider", "jumpsuit", "hosenanzug"],
   "slot:accessory": ["gürtel", "schal", "mütze", "krawatte", "einstecktuch", "handschuhe", "tasche", "beanie"],
 };
 
@@ -65,8 +78,8 @@ function words(text: string | null | undefined): string[] {
     .filter((w) => TERM.test(w));
 }
 
-/** tsquery-Ausdruck: Wörter mit Präfixsuche („chino:*“ findet auch „Chinohose“), Bindestrich-Wörter exakt. */
-const term = (w: string) => (w.includes("-") ? w : `${w}:*`);
+/** tsquery-Ausdruck: Wörter mit Präfixsuche („chino:*“ findet auch „Chinohose“); Bindestrich-Wörter und „=wort“ exakt. */
+const term = (w: string) => (w.startsWith("=") ? w.slice(1) : w.includes("-") ? w : `${w}:*`);
 
 export type CatalogQuery = { must: string; should: string | null; mustTerms: string[]; shouldWords: string[] };
 
@@ -82,7 +95,7 @@ export function catalogQuery(
   if (!mustTerms.length) mustTerms = pieceKeywords(texts.label).bases.filter((b) => TERM.test(b));
   if (!mustTerms.length) return null;
   const should = [...new Set([...words(texts.color), ...words(texts.label), ...words(texts.wish), ...words(texts.details), ...words(texts.hint)])]
-    .filter((w) => w.length >= 3 && !STOP.has(w) && !mustTerms.includes(w))
+    .filter((w) => w.length >= 3 && !STOP.has(w) && !mustTerms.includes(w) && !mustTerms.includes(`=${w}`))
     .slice(0, 14);
   return {
     must: [...new Set(mustTerms)].map(term).join(" | "),

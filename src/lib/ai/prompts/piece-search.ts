@@ -1,4 +1,4 @@
-export const PIECE_SEARCH_PROMPT_VERSION = "piece-search@6";
+export const PIECE_SEARCH_PROMPT_VERSION = "piece-search@7";
 
 export const PIECE_SEARCH_SYSTEM = `Du bist ein persönlicher Stylist und suchst für eine Person konkrete, aktuell erhältliche Produkte EINER Art
 (<art>) in Online-Shops mit Versand nach Deutschland.
@@ -23,7 +23,7 @@ Suchbegriffe:
 Vorgehen:
 - Nutze das Tool web_search – bis zu 4 Suchen, und nutze sie: lieber mehrere gezielte Suchen in verschiedenen Shops als
   wenige allgemeine. Eine zweite Suche mit anderem Schwerpunkt läuft parallel; halte dich an den genannten Schwerpunkt. Steht ein <shops>-Abschnitt dabei, suche bevorzugt in den genannten prüfbaren Shops und meide die anderen. Suche nach konkreten Modellen bekannter Marken (z. B. "Clarks Desert Boot
-  braun Herren"), gern direkt im Shop ("… zalando", "… breuninger"). Allgemeine Begriffe liefern nur Kategorieseiten.
+  braun Herren", "Massimo Dutti Midikleid Damen"), gern direkt im Shop ("… zalando", "… breuninger"). Allgemeine Begriffe liefern nur Kategorieseiten.
 - Die App ruft jede gemeldete Seite anschließend ab und verwirft Ausverkauftes, nicht mehr vorhandene Seiten, Artikel ohne
   die Größe der Person, Artikel der falschen Abteilung und alles aus Shops, deren Seiten sich nicht abrufen lassen. Melde deshalb viele Kandidaten aus verschiedenen Shops, bevorzugt aktuelle Artikel großer Shops/Marken
   mit breitem Größenangebot. Ziel: 8–10 Kandidaten (viele fallen bei der Prüfung weg); keine Restposten, Outlet-Einzelstücke oder alten Kollektionen.

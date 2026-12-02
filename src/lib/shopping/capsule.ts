@@ -6,7 +6,9 @@ import type { Slot } from "@/lib/outfits/slots";
  */
 
 /** Unterkategorien des Systems → Bereich und Hauptkategorie (aus der Seed-Migration). */
-export const TYPE_INFO: Record<string, { slot: Slot; category: string; label: string }> = {
+export type TypeInfo = { slot: Slot; category: string; label: string; /** Nur für diese Abteilung anbieten (sonst für alle) */ only?: "women" };
+
+export const TYPE_INFO: Record<string, TypeInfo> = {
   t_shirts: { slot: "top", category: "tops", label: "T-Shirts" },
   polos: { slot: "top", category: "tops", label: "Poloshirts" },
   shirts: { slot: "top", category: "tops", label: "Hemden/Blusen" },
@@ -46,4 +48,21 @@ export const TYPE_INFO: Record<string, { slot: Slot; category: string; label: st
   ties: { slot: "accessory", category: "accessories", label: "Krawatten" },
   bags: { slot: "bag", category: "accessories", label: "Taschen" },
   suits: { slot: "one_piece", category: "suits", label: "Anzüge" },
+  // Damenmode (Migration 0009)
+  blouses: { slot: "top", category: "tops", label: "Blusen", only: "women" },
+  tops: { slot: "top", category: "tops", label: "Tops", only: "women" },
+  skirts: { slot: "bottom", category: "bottoms", label: "Röcke", only: "women" },
+  leggings: { slot: "bottom", category: "bottoms", label: "Leggings", only: "women" },
+  pumps: { slot: "shoes", category: "shoes", label: "Pumps", only: "women" },
+  ballerinas: { slot: "shoes", category: "shoes", label: "Ballerinas", only: "women" },
+  ankle_boots: { slot: "shoes", category: "shoes", label: "Stiefeletten", only: "women" },
+  mules: { slot: "shoes", category: "shoes", label: "Mules", only: "women" },
+  heeled_sandals: { slot: "shoes", category: "shoes", label: "Sandaletten", only: "women" },
+  dresses: { slot: "one_piece", category: "dresses", label: "Kleider", only: "women" },
+  jumpsuits: { slot: "one_piece", category: "dresses", label: "Jumpsuits", only: "women" },
 };
+
+/** Arten, die zur Abteilung passen (Herren: ohne reine Damenarten; Damen oder beides: alle). */
+export function typesFor(department: "men" | "women" | "all" | null): [string, TypeInfo][] {
+  return Object.entries(TYPE_INFO).filter(([, t]) => !t.only || department !== "men");
+}
