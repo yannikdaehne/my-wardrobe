@@ -82,7 +82,7 @@ Status-Legende: ✅ umgesetzt & geprüft · 🟡 umgesetzt, Prüfung gegen echte
   Altersgruppe (Jahrzehnt), nie das Geburtsjahr; Aussehen (Hautton, Haare, Bart) nur beim Erzeugen eines Model-Bilds an Google
 - ✅ Standort nur nach ausdrücklicher Freigabe (`use_device_location`, Standard aus)
 - ✅ Service Worker cacht keine API-/Auth-Antworten; privater Seiten-Cache wird beim Abmelden geleert
-- Empfehlung: Supabase-Projekt in EU-Region (Frankfurt)
+- Supabase-Projekt liegt in der EU: Region eu-west-1 (Irland) – so auch in der Datenschutzerklärung angegeben
 
 ## Offene Prüfungen
 Die mit 🟡 markierten Punkte sind implementiert, konnten aber ohne verbundenes Supabase-Projekt noch nicht

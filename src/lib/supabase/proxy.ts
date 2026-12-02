@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // /api/cron prüft selbst ein Geheimnis (CRON_SECRET) – ohne Anmeldung erreichbar
-const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/auth", "/offline", "/setup", "/api/cron", "/impressum", "/datenschutz"];
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/auth", "/offline", "/setup", "/api/cron", "/impressum", "/datenschutz", "/info"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -47,6 +47,13 @@ export async function updateSession(request: NextRequest, requestHeaders: Header
   // und erneuert bei Bedarf die Sitzung.
   const { data } = await supabase.auth.getClaims();
   const isAuthenticated = Boolean(data?.claims?.sub);
+
+  // Startseite für Besucher ohne Anmeldung: öffentliche Vorstellung der App (Adresse bleibt „/“)
+  if (!isAuthenticated && pathname === "/") {
+    const rewrite = NextResponse.rewrite(new URL("/info", request.url), { request: { headers: requestHeaders } });
+    response.cookies.getAll().forEach((c) => rewrite.cookies.set(c));
+    return rewrite;
+  }
 
   if (!isAuthenticated && !isPublicPath(pathname)) {
     if (pathname.startsWith("/api/")) {

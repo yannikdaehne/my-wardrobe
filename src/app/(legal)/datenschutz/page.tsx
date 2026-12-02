@@ -90,7 +90,7 @@ export default function DatenschutzPage() {
       </p>
       <H3>Supabase (Datenbank, Anmeldung, Bildspeicher)</H3>
       <p>
-        Supabase Inc., USA; Speicherort der Daten: EU (Frankfurt am Main). Hier liegen dein Konto und alle Inhalte. Fotos
+        Supabase Inc., USA; Speicherort der Daten: EU (Irland, Region eu-west-1). Hier liegen dein Konto und alle Inhalte. Fotos
         liegen in einem privaten Speicher und sind nur über kurzlebige, signierte Links abrufbar.
       </p>
       <H3>Vercel (Hosting)</H3>

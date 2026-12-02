@@ -4,6 +4,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unveröffentlicht] – Capsule Wardrobe
 ### Neu
+- **Öffentliche Startseite** für Besucher ohne Anmeldung: Unter `/` (und `/info`) stellt sich die App vor – Funktionen,
+  Ablauf, Datenschutz und Partnerlinks, „Konto erstellen“/„Anmelden“, Links zu Impressum und Datenschutz. Angemeldete
+  Nutzer sehen unter `/` wie bisher die Übersicht. Keine erfundenen Zahlen oder Beispieldaten.
 - **Impressum und Datenschutzerklärung** (`/impressum`, `/datenschutz`), ohne Anmeldung erreichbar und verlinkt auf
   Anmelde-/Registrierungsseite, in den Einstellungen und unter „Mehr“. Anbieterangaben kommen aus `LEGAL_NAME`,
   `LEGAL_STREET`, `LEGAL_CITY`, `LEGAL_EMAIL` (optional `LEGAL_PHONE`, `LEGAL_COUNTRY`); fehlen sie, zeigen die Seiten
@@ -39,6 +42,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   Bereich; jedes Teil nur einmal). Ein Tipp auf ein fehlendes Teil öffnet ein Fenster mit großem Beispielbild, Begründung,
   „Merken“ und „Passend finden“. Konzept und Palette, Neu erstellen und Beispielbilder im Menü ⋯.
 ### Behoben
+- Datenschutzerklärung: Speicherort der Datenbank korrigiert (Supabase-Region eu-west-1, Irland – nicht Frankfurt).
 - **„Neues Outfit erstellen“ / „Vorschläge finden“ reagierten nach dem Tippen erst beim zweiten Klick:** Die kurze
   Nachschau nach gespeicherten Ergebnissen sperrte den Knopf genau in dem Moment, in dem man ihn anklickte.
 - **Falsche Produktvorschläge** (Passendes Teil finden, Outfit-Assistent): Such- und Kategorieseiten werden an der Adresse
